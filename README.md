@@ -20,6 +20,17 @@ what you found.
 
 ## What v-next adds
 
+- **A sector wider than the screen, and 24 faces for 24 worlds.** The sector
+  is a world twice the chart's width and 1.6× its height: the camera pans
+  smoothly after the Kestrel (lookahead toward its course and its selected
+  site), the sun burns at the world's west edge and THE GATE waits at the
+  east, and off-screen objectives ride the chart rim as named edge arrows
+  with true distances. The SECTOR MAP shows the whole sector, the storm
+  front, the ship — and the camera's viewport window. And no two worlds
+  share a face any more: every named site flies its own painted variant —
+  banding, rings, moons, craters and palettes differ inside each type
+  family, on the chart, in the NAVIGATE thumbnails and in the SELECTED
+  SITE portrait alike.
 - **A bigger, living chart.** The Kestrel flies 30% larger with engine light;
   painted worlds turn slowly, asteroids cross, nebula motes drift, stars
   twinkle, and the plotted route to your selected site runs with light.

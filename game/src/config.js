@@ -14,6 +14,10 @@ export const VIEW = { width: 1280, height: 800 };
 export const HUD = { x: 0, y: 0, w: 1280, h: 62 };
 export const BANNER_BAR = { x: 0, y: 62, w: 1280, h: 34 };
 export const CHART = { x: 8, y: 96, w: 1264, h: 620 };
+/* The sector WORLD is bigger than the chart viewport (2x wide, 1.6x tall):
+   sites, ship, rings and the storm live in world coordinates and the chart
+   camera pans across it (see camera.js). CHART stays the on-screen rect. */
+export const WORLD = { x: 0, y: 0, w: 2528, h: 992 };
 export const LEFT = { x: 8, y: 96, w: 190, h: 620 };
 export const RIGHT = { x: 1082, y: 96, w: 190, h: 620 };
 export const SHOP = { x: 0, y: 716, w: 1280, h: 84 };
@@ -51,7 +55,7 @@ export const ECON = {
   maxSpeed: 260,
   scanCost: 2,
   scanRange: 210, // base scanner reach in px
-  jumpDiv: 25, // fuel per px of jump distance
+  jumpDiv: 50, // fuel per px of jump distance (doubled with the world width: crossing prices unchanged)
   dayLimit: 30,
   targetDiscoveries: 5,
   dockRadius: 46,
@@ -88,8 +92,8 @@ export const SHIP_DRAW = 143;
 // time. The front is a pure function of the day and the sector seed, so every
 // check (jump, scan, dock) reads the same front the frame draws.
 export const STORM = {
-  startOffset: -300, // front x (chart-relative) before day 1
-  perDay: 33, // px of chart the front eats per day
+  startOffset: -600, // front x (world-relative) before day 1 — scaled with the doubled world
+  perDay: 66, // px of world the front eats per day (crosses in the same days as before)
   wobbleAmp: 20, // the front is a wavy wall, not a ruler line
   warnPx: 190, // front this close to the ship = the storm is at your heels
 };

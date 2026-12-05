@@ -13,6 +13,19 @@ export const SPRITE_FILES = {
   ember: 'assets/ember.png',
   ice: 'assets/ice.png',
   garden: 'assets/garden.png',
+  // One UNIQUE painted face per named site (v-next: 24 worlds, 24 faces —
+  // banding, rings, moons and palettes differ inside each type family).
+  // If a variant file ever fails to load, loadSprites aliases it to the
+  // type portrait above, so a site is never faceless.
+  'terran-v1': 'assets/terran-v1.png', 'terran-v2': 'assets/terran-v2.png',
+  'terran-v3': 'assets/terran-v3.png', 'terran-v4': 'assets/terran-v4.png',
+  'ember-v1': 'assets/ember-v1.png', 'ember-v2': 'assets/ember-v2.png', 'ember-v3': 'assets/ember-v3.png',
+  'ice-v1': 'assets/ice-v1.png', 'ice-v2': 'assets/ice-v2.png', 'ice-v3': 'assets/ice-v3.png',
+  'garden-v1': 'assets/garden-v1.png', 'garden-v2': 'assets/garden-v2.png', 'garden-v3': 'assets/garden-v3.png',
+  'relic-v1': 'assets/relic-v1.png', 'relic-v2': 'assets/relic-v2.png', 'relic-v3': 'assets/relic-v3.png',
+  'wreck-v1': 'assets/wreck-v1.png', 'wreck-v2': 'assets/wreck-v2.png', 'wreck-v3': 'assets/wreck-v3.png',
+  'cache-v1': 'assets/cache-v1.png', 'cache-v2': 'assets/cache-v2.png',
+  'cache-v3': 'assets/cache-v3.png', 'cache-v4': 'assets/cache-v4.png',
   nebula: 'assets/nebula.jpg',
   veiled1: 'assets/veiled1.png',
   veiled2: 'assets/veiled2.png',
@@ -44,11 +57,18 @@ export function loadSprites() {
     img.src = file;
   }));
   readyPromise = Promise.all(jobs).then((results) => {
+    // Variant faces fall back to their type portrait if a file is missing.
+    for (const key of Object.keys(SPRITE_FILES)) {
+      if (!images[key] && key.includes('-v')) images[key] = images[key.split('-v')[0]] || null;
+    }
     const loaded = results.filter(Boolean).length;
     return { loaded, total: jobs.length, missing: Object.keys(SPRITE_FILES).filter((k, i) => !results[i]) };
   });
   return readyPromise;
 }
+
+/** The sprite key a site flies everywhere (chart, panels, cards). */
+export function siteSpriteKey(site) { return site.spriteKey || site.type; }
 
 export function sprite(key) { return images[key] || null; }
 export function hasSprite(key) { return !!images[key]; }

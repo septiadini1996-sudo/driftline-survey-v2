@@ -5,11 +5,11 @@
 // position is a pure function of the day and the sector seed (a wavy wall,
 // precomputed per-site), so the frame, the jump check and the end screen all
 // read the same storm.
-import { CHART, STORM } from './config.js';
+import { WORLD, STORM } from './config.js';
 
-/** The front's x at a given y on a given day (chart coordinates). */
+/** The front's x at a given y on a given day (world coordinates). */
 export function frontXAt(sector, day, y) {
-  const base = CHART.x + STORM.startOffset + STORM.perDay * (day - 1);
+  const base = WORLD.x + STORM.startOffset + STORM.perDay * (day - 1);
   return base + Math.sin(y * 0.011 + sector.seed * 0.001) * STORM.wobbleAmp;
 }
 
@@ -48,7 +48,7 @@ export function frontDistanceToShip(state) {
 export function stormLevel(state) {
   const d = frontDistanceToShip(state);
   if (d < STORM.warnPx) return 2;
-  if (frontXAt(state.sector, state.day, state.ship.y) > CHART.x) return 1;
+  if (frontXAt(state.sector, state.day, state.ship.y) > WORLD.x) return 1;
   return 0;
 }
 

@@ -1,7 +1,8 @@
 // DRIFTLINE — chart.js
-// Builds the survey sector from a seed: 24 painted sites on a loose grid across the
-// chart, THE CRADLE always at the far edge, plus the solar wind for the day.
-import { CHART, SITE_TYPES, RING_MULT } from './config.js';
+// Builds the survey sector from a seed: 24 painted sites on a loose grid across
+// the WORLD (bigger than the chart viewport — the camera pans), THE CRADLE
+// always at the far edge, plus the solar wind for the day.
+import { WORLD, SITE_TYPES, RING_MULT } from './config.js';
 import { makeRng } from './random.js';
 
 const SITE_NAMES = {
@@ -16,13 +17,13 @@ const SITE_NAMES = {
 };
 
 // Loose grid slots (fractions of the site corridor), jittered by the seed.
-// The corridor is the chart minus the two floating rails: the painted vista
-// spans the full chart width behind the glass, but the worlds themselves
-// stand in the open between the rails, spread wide with room to breathe.
+// The corridor spans the WORLD with a margin on every side: the worlds stand
+// spread wide across a sector twice the chart's width, so the run between
+// planets is a real voyage and the camera travels with the ship.
 // 24 worlds now (v-next+ scale, after the CINDER ATLAS frame): the eight
 // types are interleaved through the grid so every distance band — every
 // ring — holds a mix of worlds, with a cache and a relic in the home band.
-const CORRIDOR = { x: CHART.x + 190, w: CHART.w - 380 };
+const CORRIDOR = { x: WORLD.x + 150, w: WORLD.w - 300 };
 const SLOTS = [
   [0.16, 0.14], [0.30, 0.10], [0.44, 0.16], [0.58, 0.10], [0.72, 0.15], [0.86, 0.10],
   [0.20, 0.40], [0.34, 0.36], [0.48, 0.42], [0.62, 0.36], [0.76, 0.41], [0.90, 0.36],
@@ -51,9 +52,12 @@ export function generateSector(seed) {
       id: i,
       type,
       name,
+      // Every named site flies its OWN painted face (assets/<type>-v<n>.png);
+      // the cradle keeps the one gate portrait.
+      spriteKey: type === 'cradle' ? 'cradle' : `${type}-v${typeNames[type]}`,
       label: SITE_TYPES[type].label,
       x: CORRIDOR.x + (slot[0] + jx) * CORRIDOR.w,
-      y: CHART.y + (slot[1] + jy) * CHART.h,
+      y: WORLD.y + (slot[1] + jy) * WORLD.h,
       radius: SITE_TYPES[type].radius,
       scanned: false,
       landed: false,
@@ -64,11 +68,11 @@ export function generateSector(seed) {
     };
   });
   // The Cradle — THE GATE — is always the farthest site, at the corridor's
-  // far edge: the burning sun sits at the frame's west edge, the Gate at the
+  // far edge: the burning sun sits at the world's west edge, the Gate at the
   // east, and the whole width of the universe lies between them.
   const cradle = sites.find((s) => s.type === 'cradle');
   cradle.x = CORRIDOR.x + CORRIDOR.w - 88;
-  cradle.y = CHART.y + CHART.h * 0.52;
+  cradle.y = WORLD.y + WORLD.h * 0.52;
   // THE RINGS: concentric pay bands around the Kestrel's starting point (the
   // ship launches from just west of the home site — the same offset newState
   // parks it at). Sites are banded by true distance from that origin: the 6

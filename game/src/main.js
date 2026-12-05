@@ -1,7 +1,8 @@
 // DRIFTLINE — main.js
 // The loop and the state machine: title, survey, end. All player actions —
 // thrust, scan, jump, dock, upgrade, decide — live here, on top of the modules.
-import { VIEW, CHART, ECON, SURFACE, CREW } from './config.js';
+import { VIEW, WORLD, ECON, SURFACE, CREW } from './config.js';
+import { makeCamera, snapCamera, updateCamera } from './camera.js';
 import { makeRng } from './random.js';
 import { generateSector, nextWindDay, siteById } from './chart.js';
 import { stepShip, inDockRange } from './physics.js';
@@ -29,7 +30,8 @@ export function newState(seed = DEFAULT_SEED) {
     seed,
     rng: makeRng(seed * 7919 + 13),
     sector,
-    chart: CHART,
+    chart: WORLD,
+    camera: makeCamera(start.x - 70, start.y + 40),
     ship: { x: start.x - 70, y: start.y + 40, vx: 0, vy: 0, angle: 0 },
     fuel: ECON.fuelStart,
     fuelCap: ECON.fuelCap,
@@ -236,6 +238,7 @@ export function loadGame() {
     state.kindsFiled = d.kindsFiled || {};
     state.sector.wind = d.wind;
     state.sector.windDay = d.windDay;
+    snapCamera(state);
     return state;
   } catch { return null; }
 }
@@ -478,7 +481,7 @@ function frame(now) {
             name: got.name,
             text: `Recovered on the surface of ${state.surface.siteName}. No orbit scan ever saw it.`,
             site: state.surface.siteName, day: state.day, rarity: got.rarity,
-            effect: `+${paid} SCIENCE`, science: paid, sprite: state.surface.siteType,
+            effect: `+${paid} SCIENCE`, science: paid, sprite: state.surface.spriteKey || state.surface.siteType,
             // The card names its Atlas cell: family and form (the matrix).
             kind: `${state.surface.siteType}:${got.i}`,
             kindLabel: `${FAMILY_LABEL[state.surface.siteType] || state.surface.siteType} · FORM ${FORM_SHORT[got.i] || got.i + 1}`,
@@ -552,6 +555,8 @@ function frame(now) {
     }
   }
   beginUi(state);
+  // The chart camera rides the ship whenever the survey is on screen.
+  if (state.screen === 'play' && !state.surface) updateCamera(state, dt);
   if (state.screen === 'title') drawTitle(ctx, state);
   else if (state.screen === 'captain') drawCaptain(ctx, state);
   else if (state.screen === 'end') drawEnd(ctx, state);
@@ -569,6 +574,7 @@ loadSprites().then((info) => {
     window.__selftest = result;
   } else if (shot) {
     stageShot(state, shot);
+    snapCamera(state); // the dossier frame is composed, not chanced upon
   }
   window.__ready = true;
   requestAnimationFrame(frame);

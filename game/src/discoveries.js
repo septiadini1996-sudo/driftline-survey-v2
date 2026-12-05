@@ -28,7 +28,7 @@ export function logDiscovery(state, site) {
   if (site.discovered) return null;
   site.discovered = true;
   const d = DISCOVERIES[site.type];
-  const entry = { name: d.name, text: d.text, site: site.name, day: state.day, rarity: d.rarity, effect: d.effect, science: d.science, sprite: site.type };
+  const entry = { name: d.name, text: d.text, site: site.name, day: state.day, rarity: d.rarity, effect: d.effect, science: d.science, sprite: site.spriteKey || site.type };
   state.discoveries.push(entry);
   state.log.push(`DAY ${state.day} — ${d.name} at ${site.name}`);
   state.science += d.science;

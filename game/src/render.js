@@ -2,8 +2,9 @@
 // Draws every frame: the painted nebula chart, the Kestrel, the sites with their
 // callouts, the HUD, the category panels, the roster, the shop bar and the decision
 // card. Every frame carries the seven mandatory frame elements (§5).
-import { VIEW, CHART, LEFT, RIGHT, HUD, BANNER_BAR, SHOP, PALETTE, ECON, BANNER, UPGRADES, CREW, SITE_TYPES, SHIP_DRAW, SURFACE } from './config.js';
-import { drawSprite, sprite } from './sprites.js';
+import { VIEW, CHART, WORLD, LEFT, RIGHT, HUD, BANNER_BAR, SHOP, PALETTE, ECON, BANNER, UPGRADES, CREW, SITE_TYPES, SHIP_DRAW, SURFACE } from './config.js';
+import { drawSprite, sprite, siteSpriteKey } from './sprites.js';
+import { worldToScreen } from './camera.js';
 import { siteCard, scanCostFor } from './scan.js';
 import { discoveryCount, RARITY } from './discoveries.js';
 import { finalScore, ladePerDay, ladeRateFor, siteWorked } from './economy.js';
@@ -391,35 +392,35 @@ function drawBanner(ctx, state) {
 // of cloud at the front itself, rain streaks inside the taken ground, and the
 // whole chart's light shifting as the storm closes in (v-next).
 function drawStorm(ctx, state) {
-  const fxTop = frontXAt(state.sector, state.day, CHART.y);
-  const fxBot = frontXAt(state.sector, state.day, CHART.y + CHART.h);
+  const fxTop = frontXAt(state.sector, state.day, WORLD.y);
+  const fxBot = frontXAt(state.sector, state.day, WORLD.y + WORLD.h);
   const fxMax = Math.max(fxTop, fxBot);
-  if (fxMax < CHART.x - 90) return; // still off the chart: only the HUD knows
+  if (fxMax < WORLD.x - 90) return; // still off the chart: only the HUD knows
   // Drowned ground west of the front.
   ctx.save();
   ctx.beginPath();
-  ctx.moveTo(CHART.x, CHART.y);
-  for (let y = CHART.y; y <= CHART.y + CHART.h; y += 24) ctx.lineTo(frontXAt(state.sector, state.day, y), y);
-  ctx.lineTo(CHART.x, CHART.y + CHART.h);
+  ctx.moveTo(WORLD.x, WORLD.y);
+  for (let y = WORLD.y; y <= WORLD.y + WORLD.h; y += 24) ctx.lineTo(frontXAt(state.sector, state.day, y), y);
+  ctx.lineTo(WORLD.x, WORLD.y + WORLD.h);
   ctx.closePath();
   ctx.clip();
   ctx.fillStyle = 'rgba(10, 6, 26, 0.52)';
-  ctx.fillRect(CHART.x, CHART.y, CHART.w, CHART.h);
+  ctx.fillRect(WORLD.x, WORLD.y, WORLD.w, WORLD.h);
   // Rain streaks in the taken ground.
   ctx.strokeStyle = 'rgba(160, 120, 220, 0.35)';
   ctx.lineWidth = 1.5;
   for (let i = 0; i < 30; i += 1) {
-    const rx = CHART.x + ((i * 89.3 + state.time * 130) % Math.max(40, fxMax - CHART.x));
-    const ry = CHART.y + ((i * 61.7 + state.time * 210) % CHART.h);
+    const rx = WORLD.x + ((i * 89.3 + state.time * 130) % Math.max(40, fxMax - WORLD.x));
+    const ry = WORLD.y + ((i * 61.7 + state.time * 210) % WORLD.h);
     ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 7, ry + 18); ctx.stroke();
   }
   ctx.restore();
   // The roiling wall itself: layered storm-cloud arcs riding the front —
   // varied sizes and a lit shoulder on each puff, so it reads as weather,
   // not a slab.
-  for (let y = CHART.y - 10; y < CHART.y + CHART.h + 10; y += 30) {
+  for (let y = WORLD.y - 10; y < WORLD.y + WORLD.h + 10; y += 30) {
     const fx = frontXAt(state.sector, state.day, y);
-    if (fx < CHART.x - 70) continue;
+    if (fx < WORLD.x - 70) continue;
     const bob = Math.sin(state.time * 1.3 + y * 0.07) * 5;
     const r = 21 + ((y * 7) % 13);
     const g = ctx.createRadialGradient(fx + bob - 6, y - 6, 4, fx + bob, y, r);
@@ -439,20 +440,20 @@ function drawStorm(ctx, state) {
   ctx.strokeStyle = stormLevel(state) >= 2 ? 'rgba(255, 90, 78, 0.9)' : 'rgba(245, 198, 29, 0.55)';
   ctx.lineWidth = 2.5;
   ctx.beginPath();
-  for (let y = CHART.y; y <= CHART.y + CHART.h; y += 16) {
+  for (let y = WORLD.y; y <= WORLD.y + WORLD.h; y += 16) {
     const fx = frontXAt(state.sector, state.day, y);
-    if (y === CHART.y) ctx.moveTo(fx, y); else ctx.lineTo(fx, y);
+    if (y === WORLD.y) ctx.moveTo(fx, y); else ctx.lineTo(fx, y);
   }
   ctx.stroke();
   ctx.restore();
   // The light changes as it closes: a cold wash over the whole chart.
-  const cover = Math.max(0, Math.min(1, (fxMax - CHART.x) / CHART.w));
+  const cover = Math.max(0, Math.min(1, (fxMax - WORLD.x) / WORLD.w));
   if (cover > 0) {
-    const tint = ctx.createLinearGradient(CHART.x, 0, CHART.x + CHART.w, 0);
+    const tint = ctx.createLinearGradient(WORLD.x, 0, WORLD.x + WORLD.w, 0);
     tint.addColorStop(0, `rgba(60, 20, 80, ${0.30 * cover + 0.08})`);
     tint.addColorStop(1, 'rgba(60, 20, 80, 0)');
     ctx.fillStyle = tint;
-    ctx.fillRect(CHART.x, CHART.y, CHART.w, CHART.h);
+    ctx.fillRect(WORLD.x, WORLD.y, WORLD.w, WORLD.h);
   }
 }
 
@@ -501,8 +502,8 @@ function drawVista(ctx, state) {
     [0.97, 0.38, 310, 'rgba(50, 40, 200, 0.15)'],
   ];
   for (const [fx, fy, r, c] of clouds) {
-    const gx = CHART.x + fx * CHART.w;
-    const gy = CHART.y + fy * CHART.h;
+    const gx = WORLD.x + fx * WORLD.w;
+    const gy = WORLD.y + fy * WORLD.h;
     const g = ctx.createRadialGradient(gx, gy, 10, gx, gy, r);
     g.addColorStop(0, c);
     g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -511,8 +512,8 @@ function drawVista(ctx, state) {
   }
   // A second, deeper starfield inside the chart, plus a few bright sparkles.
   for (let i = 0; i < 80; i += 1) {
-    const sx = CHART.x + ((i * 211.3) % CHART.w);
-    const sy = CHART.y + ((i * 97.7) % CHART.h);
+    const sx = WORLD.x + ((i * 211.3) % WORLD.w);
+    const sy = WORLD.y + ((i * 97.7) % WORLD.h);
     const tw = 0.3 + 0.35 * Math.sin(state.time * 1.3 + i * 2.3);
     ctx.globalAlpha = Math.max(0.08, tw);
     ctx.fillStyle = i % 9 === 0 ? PALETTE.gold : PALETTE.pale;
@@ -520,8 +521,8 @@ function drawVista(ctx, state) {
   }
   ctx.globalAlpha = 1;
   for (let i = 0; i < 5; i += 1) {
-    const sx = CHART.x + ((i * 331.7 + 90) % CHART.w);
-    const sy = CHART.y + ((i * 149.3 + 60) % CHART.h);
+    const sx = WORLD.x + ((i * 331.7 + 90) % WORLD.w);
+    const sy = WORLD.y + ((i * 149.3 + 60) % WORLD.h);
     const s = 5 + 2.5 * Math.sin(state.time * 2 + i * 1.9);
     ctx.strokeStyle = 'rgba(217, 242, 251, 0.75)';
     ctx.lineWidth = 1.2;
@@ -537,8 +538,8 @@ function drawVista(ctx, state) {
     [0.965, 0.15, 13, true], [0.60, 0.92, 12, false], [0.035, 0.68, 12, false],
   ];
   for (const [fx, fy, r, ringed] of farWorlds) {
-    const wx = CHART.x + fx * CHART.w;
-    const wy = CHART.y + fy * CHART.h;
+    const wx = WORLD.x + fx * WORLD.w;
+    const wy = WORLD.y + fy * WORLD.h;
     ctx.save();
     ctx.globalAlpha = 0.55;
     ctx.fillStyle = '#0A1430';
@@ -557,8 +558,8 @@ function drawVista(ctx, state) {
   }
   // The sun: a burning limb anchored to the chart's south-west corner, its
   // light breathing slowly. The storm, when it comes, eats this too.
-  const sunX = CHART.x - 36;
-  const sunY = CHART.y + CHART.h + 52;
+  const sunX = WORLD.x - 36;
+  const sunY = WORLD.y + WORLD.h + 52;
   const sunR = 205 + Math.sin(state.time * 0.7) * 5;
   const glow = ctx.createRadialGradient(sunX, sunY, sunR * 0.4, sunX, sunY, sunR * 1.9);
   glow.addColorStop(0, 'rgba(255, 140, 30, 0.42)');
@@ -583,11 +584,11 @@ function drawVista(ctx, state) {
   // The banded giant, high in the west — clear of the floating rail.
   ctx.save();
   ctx.globalAlpha = 0.5;
-  drawSprite(ctx, 'terran', CHART.x + CHART.w * 0.30, CHART.y + 116, 330, 0);
+  drawSprite(ctx, 'terran', WORLD.x + WORLD.w * 0.30, WORLD.y + 116, 330, 0);
   ctx.restore();
   // The ringed giant, high in the east: rings behind, planet, rings in front.
-  const rgX = CHART.x + CHART.w * 0.72;
-  const rgY = CHART.y + 118;
+  const rgX = WORLD.x + WORLD.w * 0.72;
+  const rgY = WORLD.y + 118;
   const rgS = 235;
   const ringBands = [[0.84, 9, 'rgba(217,242,251,0.40)'], [1.02, 5, 'rgba(245,198,29,0.38)'], [1.18, 3, 'rgba(217,242,251,0.28)']];
   ctx.save();
@@ -643,8 +644,7 @@ function drawRingLabels(ctx, state) {
     const label = `RING ${ring.n} · PAYS ×${ring.mult}`;
     let placed = false;
     for (const a of [-0.15, -0.3, -0.45, -0.6, -0.8, -1.0, 0.05]) {
-      const lx = o.x + Math.cos(a) * ring.r;
-      const ly = o.y + Math.sin(a) * ring.r;
+      const [lx, ly] = worldToScreen(state, o.x + Math.cos(a) * ring.r, o.y + Math.sin(a) * ring.r);
       if (lx > CHART.x + 212 && lx < CHART.x + CHART.w - 212 && ly > CHART.y + 16 && ly < CHART.y + CHART.h - 8) {
         ctx.font = SANS(9);
         const twd = ctx.measureText(label).width + 12;
@@ -660,19 +660,27 @@ function drawRingLabels(ctx, state) {
     }
     if (!placed && ring.n === 4) {
       const cradle = sector.sites.find((s) => s.type === 'cradle');
-      if (cradle) text(ctx, label, cradle.x, cradle.y - cradle.radius - 16, SANS(9), 'rgba(245, 198, 29, 0.9)', 'center');
+      if (cradle) {
+        const [cx2, cy2] = worldToScreen(state, cradle.x, cradle.y - cradle.radius - 16);
+        text(ctx, label, cx2, cy2, SANS(9), 'rgba(245, 198, 29, 0.9)', 'center');
+      }
     }
   }
 }
 
 function drawChart(ctx, state) {
-  const neb = sprite('nebula');
+  const cam = state.camera || { x: WORLD.x, y: WORLD.y };
   ctx.save();
   ctx.beginPath();
   ctx.rect(CHART.x, CHART.y, CHART.w, CHART.h);
   ctx.clip();
-  if (neb) ctx.drawImage(neb, 0, 0, VIEW.width, VIEW.height);
-  else { ctx.fillStyle = PALETTE.deep; ctx.fillRect(CHART.x, CHART.y, CHART.w, CHART.h); }
+  // ---- world space: everything below is drawn in world coordinates under
+  // the camera transform, so the sector pans beneath the fixed chart frame.
+  ctx.save();
+  ctx.translate(CHART.x - cam.x, CHART.y - cam.y);
+  const neb = sprite('nebula');
+  if (neb) ctx.drawImage(neb, WORLD.x, WORLD.y, WORLD.w, WORLD.h);
+  else { ctx.fillStyle = PALETTE.deep; ctx.fillRect(WORLD.x, WORLD.y, WORLD.w, WORLD.h); }
 
   drawVista(ctx, state);
   drawRings(ctx, state);
@@ -703,8 +711,8 @@ function drawChart(ctx, state) {
   // Nebula motes: painted dust drifting slowly through the sector (v-next).
   ctx.save();
   for (let i = 0; i < 42; i += 1) {
-    const mx = CHART.x + ((i * 197.3 + state.time * (4 + (i % 5))) % CHART.w);
-    const my = CHART.y + ((i * 131.7 + Math.sin(state.time * 0.4 + i) * 9) % CHART.h);
+    const mx = WORLD.x + ((i * 197.3 + state.time * (4 + (i % 5))) % WORLD.w);
+    const my = WORLD.y + ((i * 131.7 + Math.sin(state.time * 0.4 + i) * 9) % WORLD.h);
     ctx.globalAlpha = 0.10 + 0.10 * Math.sin(state.time * 0.9 + i * 1.7);
     ctx.fillStyle = i % 6 === 0 ? PALETTE.gold : i % 3 === 0 ? PALETTE.cyan : PALETTE.pale;
     ctx.beginPath(); ctx.arc(mx, my, i % 8 === 0 ? 2.6 : 1.6, 0, Math.PI * 2); ctx.fill();
@@ -716,8 +724,8 @@ function drawChart(ctx, state) {
   // carries a glowing crystal — the kind of thing a surveyor's eye catches.
   for (let i = 0; i < 11; i += 1) {
     const sp = 5 + (i % 3) * 2.5;
-    const ax = CHART.x + ((i * 331.7 + state.time * sp) % (CHART.w + 60)) - 30;
-    const ay = CHART.y + ((i * 173.3) % CHART.h) + Math.sin(state.time * 0.3 + i * 2.1) * 12;
+    const ax = WORLD.x + ((i * 331.7 + state.time * sp) % (WORLD.w + 60)) - 30;
+    const ay = WORLD.y + ((i * 173.3) % WORLD.h) + Math.sin(state.time * 0.3 + i * 2.1) * 12;
     const r = 7 + (i % 4) * 3.5;
     const rot = state.time * 0.05 * (i % 2 ? 1 : -1) + i;
     ctx.save();
@@ -795,7 +803,7 @@ function drawChart(ctx, state) {
       // The storm has it: a dark drowned silhouette under the weather.
       ctx.save();
       ctx.globalAlpha = 0.28;
-      drawSprite(ctx, SITE_TYPES[site.type].sprite, site.x, site.y, site.radius * 2.1, 0);
+      drawSprite(ctx, siteSpriteKey(site), site.x, site.y, site.radius * 2.1, 0);
       ctx.restore();
       ctx.fillStyle = 'rgba(4, 10, 24, 0.45)';
       ctx.beginPath(); ctx.arc(site.x, site.y, site.radius * 1.05, 0, Math.PI * 2); ctx.fill();
@@ -846,7 +854,7 @@ function drawChart(ctx, state) {
       // Painted worlds turn slowly on their axes (v-next); stations and
       // wrecks hold their trim, only the four world types rotate.
       const rot = PLANET_TYPES.includes(site.type) ? state.time * (Math.PI * 2 / 140) * (site.id % 2 ? 1 : -1) : 0;
-      drawSprite(ctx, SITE_TYPES[site.type].sprite, site.x, site.y, site.radius * 2.1, rot);
+      drawSprite(ctx, siteSpriteKey(site), site.x, site.y, site.radius * 2.1, rot);
     } else {
       // Unscanned: a painted world veiled in shadow and nebula mist.
       drawVeiled(ctx, site, site.x, site.y, site.radius);
@@ -877,7 +885,8 @@ function drawChart(ctx, state) {
       const rate = ladeRateFor(state, site);
       if (rate > 0) text(ctx, `WORKED +${rate}/DAY`, site.x, site.y + site.radius + 27, SANS(8), PALETTE.green, 'center');
     }
-    reg(state, 'site', site.x - site.radius - 8, site.y - site.radius - 8, (site.radius + 8) * 2, (site.radius + 8) * 2, { siteId: site.id });
+    const [regX, regY] = worldToScreen(state, site.x - site.radius - 8, site.y - site.radius - 8);
+    reg(state, 'site', regX, regY, (site.radius + 8) * 2, (site.radius + 8) * 2, { siteId: site.id });
   }
 
   // Scan rings that answer.
@@ -925,8 +934,8 @@ function drawChart(ctx, state) {
     ctx.strokeStyle = 'rgba(217, 242, 251, 0.5)';
     ctx.lineWidth = 2;
     for (let i = 0; i < 26; i += 1) {
-      const sx = CHART.x + ((i * 173.3 + state.time * 620) % CHART.w);
-      const sy = CHART.y + ((i * 97.7) % CHART.h);
+      const sx = cam.x + ((i * 173.3 + state.time * 620) % CHART.w);
+      const sy = cam.y + ((i * 97.7) % CHART.h);
       ctx.beginPath();
       ctx.moveTo(sx, sy);
       ctx.lineTo(sx - Math.cos(a) * 34, sy - Math.sin(a) * 34);
@@ -962,6 +971,8 @@ function drawChart(ctx, state) {
 
   drawStorm(ctx, state);
 
+  ctx.restore(); // ---- back to screen space; the clip still holds ----
+
   // Wind direction arrow inside the chart, at the corridor's west edge —
   // clear of the floating rail that now overlays the chart's rim.
   const wa = state.sector.wind.angle;
@@ -984,13 +995,16 @@ function drawChart(ctx, state) {
     .slice(0, 3);
   const placed = [];
   for (const { s } of near) {
+    const [sx, sy] = worldToScreen(state, s.x, s.y);
+    // A world beyond the current view gets the edge arrow, not a callout.
+    if (sx < CHART.x - 30 || sx > CHART.x + CHART.w + 30 || sy < CHART.y - 30 || sy > CHART.y + CHART.h + 30) continue;
     const cw = 168;
-    let cx = Math.min(Math.max(s.x - cw / 2, CHART.x + 202), CHART.x + CHART.w - cw - 202);
-    let cy = s.y - s.radius - 58;
-    if (cy < CHART.y + 4) cy = s.y + s.radius + 8;
+    let cx = Math.min(Math.max(sx - cw / 2, CHART.x + 202), CHART.x + CHART.w - cw - 202);
+    let cy = sy - s.radius - 58;
+    if (cy < CHART.y + 4) cy = sy + s.radius + 8;
     const overlaps = () => placed.some((r) => cx < r.x + r.w && cx + cw > r.x && cy < r.y + r.h && cy + 50 > r.y);
-    if (overlaps()) cy = s.y + s.radius + 8;
-    if (overlaps()) cy = Math.min(s.y - s.radius - 58 + 56, CHART.y + CHART.h - 54);
+    if (overlaps()) cy = sy + s.radius + 8;
+    if (overlaps()) cy = Math.min(sy - s.radius - 58 + 56, CHART.y + CHART.h - 54);
     placed.push({ x: cx, y: cy, w: cw, h: 50 });
     ctx.fillStyle = 'rgba(1, 85, 144, 0.92)';
     ctx.fillRect(cx, cy, cw, 50);
@@ -1010,6 +1024,9 @@ function drawChart(ctx, state) {
   // Ring price labels last of all in the chart: nothing covers the prices.
   drawRingLabels(ctx, state);
 
+  // Edge arrows for the objectives the camera cannot see right now.
+  drawEdgeArrows(ctx, state);
+
   // The sector title rides on top of everything in the chart, on a chevron
   // banner plate (the reference frame's "CELESTIAL REACH" plate, in our own
   // words) — a title card over the scene, never buried under a world.
@@ -1017,6 +1034,52 @@ function drawChart(ctx, state) {
   bannerPlate(ctx, CHART.x + CHART.w / 2, titleCy, 336, 44, PALETTE.cyan);
   text(ctx, 'SECTOR 7G', CHART.x + CHART.w / 2, titleCy + 3, FONT(17), PALETTE.gold, 'center');
   text(ctx, 'THE KESTREL SURVEY', CHART.x + CHART.w / 2, titleCy + 16, SANS(8), PALETTE.road, 'center');
+}
+
+// ---- edge arrows -------------------------------------------------------------
+// The world is wider than the view: when the selected site or THE GATE lies
+// off-screen, a pulsing chevron rides the chart's rim pointing the way, with
+// the name and the true distance — the objective is never lost, only far.
+function drawEdgeArrows(ctx, state) {
+  const targets = [];
+  const sel = state.sector.sites.find((s) => s.id === state.selected);
+  if (sel && !sel.swallowed) targets.push({ site: sel, color: PALETTE.cyan, label: sel.name });
+  const cradle = state.sector.sites.find((s) => s.type === 'cradle');
+  if (cradle && !cradle.swallowed && (!sel || sel.id !== cradle.id)) {
+    targets.push({ site: cradle, color: PALETTE.gold, label: 'THE GATE' });
+  }
+  const cxp = CHART.x + CHART.w / 2;
+  const cyp = CHART.y + CHART.h / 2;
+  for (const t of targets) {
+    const [sx, sy] = worldToScreen(state, t.site.x, t.site.y);
+    if (sx > CHART.x + 8 && sx < CHART.x + CHART.w - 8 && sy > CHART.y + 8 && sy < CHART.y + CHART.h - 8) continue;
+    const ang = Math.atan2(sy - cyp, sx - cxp);
+    // The rim inside the floating rails: an arrow under the glass is lost.
+    const ex = Math.max(CHART.x + 216, Math.min(CHART.x + CHART.w - 216, sx));
+    const ey = Math.max(CHART.y + 42, Math.min(CHART.y + CHART.h - 42, sy));
+    const pulse = 0.72 + 0.28 * Math.sin(state.time * 3.2);
+    ctx.save();
+    ctx.translate(ex, ey);
+    ctx.rotate(ang);
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = t.color;
+    ctx.beginPath();
+    ctx.moveTo(17, 0); ctx.lineTo(-10, -10); ctx.lineTo(-4, 0); ctx.lineTo(-10, 10);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+    const km = Math.round(Math.hypot(t.site.x - state.ship.x, t.site.y - state.ship.y));
+    const label = `${t.label} · ${km} KM`;
+    ctx.font = SANS(9);
+    const lw = ctx.measureText(label).width + 12;
+    const lx = Math.max(CHART.x + 206, Math.min(CHART.x + CHART.w - lw - 206, ex - lw / 2));
+    const ly = ey > cyp ? ey - 34 : ey + 22;
+    ctx.fillStyle = 'rgba(4, 26, 56, 0.85)';
+    ctx.fillRect(lx, ly, lw, 15);
+    ctx.strokeStyle = t.color;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(lx + 0.5, ly + 0.5, lw - 1, 14);
+    text(ctx, label, lx + lw / 2, ly + 11, SANS(9), t.color, 'center');
+  }
 }
 
 // ---- left rail: NAVIGATE site cards + the SURVEY panel -----------------------
@@ -1057,7 +1120,7 @@ function drawLeftPanel(ctx, state) {
     // The world's painted face, clipped to a disc.
     ctx.save();
     ctx.beginPath(); ctx.arc(px + 30, y + 32, 21, 0, Math.PI * 2); ctx.clip();
-    if (s.scanned) drawSprite(ctx, SITE_TYPES[s.type].sprite, px + 30, y + 32, 46, 0);
+    if (s.scanned) drawSprite(ctx, siteSpriteKey(s), px + 30, y + 32, 46, 0);
     else drawSprite(ctx, veiledKey(s), px + 30, y + 32, 46, 0);
     ctx.restore();
     ctx.strokeStyle = sel ? PALETTE.gold : PALETTE.glassSoft;
@@ -1137,7 +1200,7 @@ function drawRightPanel(ctx, state) {
       sh.addColorStop(1, 'rgba(3, 10, 26, 0)');
       ctx.fillStyle = sh;
       ctx.fillRect(px + 3, y + 3, pw - 6, ph);
-      drawSprite(ctx, SITE_TYPES[sel.type].sprite, px + pw / 2, y + 3 + ph / 2, 84, 0);
+      drawSprite(ctx, siteSpriteKey(sel), px + pw / 2, y + 3 + ph / 2, 84, 0);
     } else {
       ctx.fillStyle = 'rgba(2, 10, 24, 0.9)';
       ctx.fillRect(px + 3, y + 3, pw - 6, ph);
@@ -1315,22 +1378,33 @@ function drawShop(ctx, state) {
   text(ctx, `DISCOVERIES ${discoveryCount(state)} / ${ECON.targetDiscoveries}`, mm.x + mm.w - 10, mm.y + 15, SANS(9), PALETTE.cream, 'right');
   const ship = state.ship;
   for (const site of state.sector.sites) {
-    const mx = mm.x + 10 + ((site.x - CHART.x) / CHART.w) * (mm.w - 20);
-    const my = mm.y + 24 + ((site.y - CHART.y) / CHART.h) * (mm.h - 32);
+    const mx = mm.x + 10 + ((site.x - WORLD.x) / WORLD.w) * (mm.w - 20);
+    const my = mm.y + 24 + ((site.y - WORLD.y) / WORLD.h) * (mm.h - 32);
     ctx.fillStyle = site.swallowed ? '#3A2A5C' : site.landed ? PALETTE.green : site.scanned ? PALETTE.cyan : site.type === 'cradle' ? PALETTE.gold : PALETTE.road;
     ctx.beginPath(); ctx.arc(mx, my, site.type === 'cradle' ? 3.6 : 2.3, 0, Math.PI * 2); ctx.fill();
   }
-  const mfx = mm.x + 10 + ((frontXAt(state.sector, state.day, ship.y) - CHART.x) / CHART.w) * (mm.w - 20);
+  const mfx = mm.x + 10 + ((frontXAt(state.sector, state.day, ship.y) - WORLD.x) / WORLD.w) * (mm.w - 20);
   if (mfx > mm.x + 4) {
     ctx.strokeStyle = 'rgba(190, 130, 255, 0.9)';
     ctx.lineWidth = 2;
     const fx = Math.min(mfx, mm.x + mm.w - 4);
     ctx.beginPath(); ctx.moveTo(fx, mm.y + 21); ctx.lineTo(fx, mm.y + mm.h - 5); ctx.stroke();
   }
-  const sx = mm.x + 10 + ((ship.x - CHART.x) / CHART.w) * (mm.w - 20);
-  const sy = mm.y + 24 + ((ship.y - CHART.y) / CHART.h) * (mm.h - 32);
+  const sx = mm.x + 10 + ((ship.x - WORLD.x) / WORLD.w) * (mm.w - 20);
+  const sy = mm.y + 24 + ((ship.y - WORLD.y) / WORLD.h) * (mm.h - 32);
   ctx.fillStyle = PALETTE.hero;
   ctx.beginPath(); ctx.arc(sx, sy, 3.2, 0, Math.PI * 2); ctx.fill();
+  // The camera's viewport rides the map: the whole sector, and the window
+  // the chart is looking through right now.
+  const cam = state.camera || { x: WORLD.x, y: WORLD.y };
+  ctx.strokeStyle = 'rgba(217, 242, 251, 0.85)';
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(
+    mm.x + 10 + ((cam.x - WORLD.x) / WORLD.w) * (mm.w - 20),
+    mm.y + 24 + ((cam.y - WORLD.y) / WORLD.h) * (mm.h - 32),
+    (CHART.w / WORLD.w) * (mm.w - 20),
+    (CHART.h / WORLD.h) * (mm.h - 32),
+  );
 
   // THE STORM — the pressure box: the front's state, the standing sites,
   // and a bar that fills as the front crosses the sector.
@@ -1343,7 +1417,7 @@ function drawShop(ctx, state) {
   text(ctx, lvl >= 2 ? 'AT YOUR HEELS' : lvl === 1 ? 'IN THE SECTOR' : 'STILL WEST', sb.x + sb.w - 12, sb.y + 20, SANS(10), lvl >= 2 ? PALETTE.red : PALETTE.cream, 'right');
   const lade = ladePerDay(state);
   text(ctx, `${standing}/${state.sector.sites.length} STAND · DAY ${state.day} / ${ECON.dayLimit}${lade > 0 ? ` · LADE +${lade}/DAY` : ''}`, sb.x + 12, sb.y + 38, SANS(9), lade > 0 ? PALETTE.green : PALETTE.road);
-  const cover = Math.max(0, Math.min(1, (frontXAt(state.sector, state.day, ship.y) - CHART.x) / CHART.w));
+  const cover = Math.max(0, Math.min(1, (frontXAt(state.sector, state.day, ship.y) - WORLD.x) / WORLD.w));
   ctx.fillStyle = '#041A38';
   ctx.fillRect(sb.x + 12, sb.y + 47, sb.w - 24, 8);
   ctx.fillStyle = lvl >= 2 ? PALETTE.red : '#A678F0';

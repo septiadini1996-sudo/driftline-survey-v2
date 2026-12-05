@@ -1,7 +1,7 @@
 // DRIFTLINE — menu.js
 // The main menu (never skipped) and the end-of-survey screen: the commercial shell
 // around the game — title, records, how to fly, and the full survey ledger.
-import { VIEW, CHART, PALETTE, ECON, BANNER, CREW } from './config.js';
+import { VIEW, WORLD, PALETTE, ECON, BANNER, CREW } from './config.js';
 import { drawSprite, sprite } from './sprites.js';
 import { discoveryCount } from './discoveries.js';
 import { finalScore, endTitle, endText, ledgerLines, gradeFor, shipCondition } from './economy.js';
@@ -403,8 +403,8 @@ export function drawEnd(ctx, state) {
   ctx.font = SANS(11);
   ctx.fillStyle = PALETTE.gold;
   ctx.fillText('THE ROUTE FLOWN', mx + 10, my + 18);
-  const px = (sx) => mx + 10 + ((sx - CHART.x) / CHART.w) * (mw - 20);
-  const py = (sy) => my + 28 + ((sy - CHART.y) / CHART.h) * (mh - 40);
+  const px = (sx) => mx + 10 + ((sx - WORLD.x) / WORLD.w) * (mw - 20);
+  const py = (sy) => my + 28 + ((sy - WORLD.y) / WORLD.h) * (mh - 40);
   // The storm front as it stood on the last day.
   const fx = px(frontXAt(state.sector, state.day, state.ship.y));
   if (fx > mx + 4) {

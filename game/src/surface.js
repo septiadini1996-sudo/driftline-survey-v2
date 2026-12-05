@@ -123,6 +123,7 @@ export function makeSurface(state, site) {
     siteId: site.id,
     siteName: site.name,
     siteType: site.type,
+    spriteKey: site.spriteKey || site.type,
     veiled,
     husked: !!(hz && hz.id === 'husk'),
     seedPhase: rng.range(0, Math.PI * 2),
