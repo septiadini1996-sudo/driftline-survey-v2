@@ -87,7 +87,9 @@ export function makeSurface(state, site) {
     i,
     name,
     x: 480 + i * 430 + rng.range(-70, 70),
-    science: rng.int(15, 45) * (veiled ? SURFACE.veiledBonus : 1),
+    // The price of a find stacks, in the open: base 15-45, x2 on a VEILED
+    // world, x the site's ring multiplier (Ring 4 ground pays x8).
+    science: rng.int(15, 45) * (veiled ? SURFACE.veiledBonus : 1) * (site.mult || 1),
     rarity: FIND_RARITY[i],
     taken: !!((state.surfTaken || {})[site.id] || []).includes(i),
   }));
@@ -150,6 +152,9 @@ export function collectAt(state, surf) {
       f.taken = true;
       state.science += f.science;
       state.artifacts = (state.artifacts || 0) + 1;
+      // The Atlas takes note: this kind (family x form) has been MET.
+      state.kindsMet = state.kindsMet || {};
+      state.kindsMet[`${surf.siteType}:${f.i}`] = true;
       state.surfTaken = state.surfTaken || {};
       state.surfTaken[surf.siteId] = state.surfTaken[surf.siteId] || [];
       state.surfTaken[surf.siteId].push(f.i);

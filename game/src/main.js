@@ -15,6 +15,7 @@ import { drawTitle, drawEnd, saveRecord } from './menu.js';
 import { stageShot, runSelfTest } from './shots.js';
 import { stormRefresh, stormLevel } from './storm.js';
 import { makeSurface, stepSurface, collectAt, atLander } from './surface.js';
+import { fileKind, FAMILY_LABEL, FORM_SHORT } from './atlas.js';
 
 const DEFAULT_SEED = 20261204;
 const SAVE_KEY = 'driftline-save-v2';
@@ -48,6 +49,10 @@ export function newState(seed = DEFAULT_SEED) {
     surface: null,
     artifacts: 0,
     surfTaken: {},
+    // THE ATLAS (collection matrix): kinds met on the ground, kinds filed.
+    kindsMet: {},
+    kindsFiled: {},
+    showAtlas: false,
     touchDrive: 0,
     stormSoundT: 0,
     log: [`DAY 1 — The Kestrel leaves the gate. The sector is uncharted.`],
@@ -114,7 +119,7 @@ export function selectSite(state, id) {
   if (!site) return;
   state.selected = id;
   state.message = site.scanned
-    ? `${site.name} — ${site.label}. ${site.value} SCIENCE on the far side.`
+    ? `${site.name} — ${site.label}. ${site.value * (site.mult || 1)} SCIENCE on the far side (RING ${site.ring} x${site.mult || 1}).`
     : `${site.name} — an unscanned silhouette. SCAN to reveal it.`;
 }
 
@@ -146,8 +151,10 @@ export function dockAt(state, site) {
   site.landed = true;
   state.flash = 1;
   if (site.scanned) {
-    state.science += site.value;
-    state.log.push(`DAY ${state.day} — Landed at ${site.name}: +${site.value} SCIENCE`);
+    // The ring pays: a scanned site's science lands multiplied by its ring.
+    const pay = site.value * (site.mult || 1);
+    state.science += pay;
+    state.log.push(`DAY ${state.day} — Landed at ${site.name}: +${pay} SCIENCE (RING ${site.ring} x${site.mult || 1})`);
   } else {
     state.log.push(`DAY ${state.day} — Landed blind at ${site.name}`);
   }
@@ -183,6 +190,7 @@ export function saveGame(state) {
       discovered: state.sector.sites.map((s) => !!s.discovered),
       swallowed: state.sector.sites.map((s) => !!s.swallowed),
       surfTaken: state.surfTaken, artifacts: state.artifacts,
+      kindsMet: state.kindsMet, kindsFiled: state.kindsFiled,
       wind: state.sector.wind, windDay: state.sector.windDay,
     }));
     state.saved = true;
@@ -207,6 +215,8 @@ export function loadGame() {
     });
     state.surfTaken = d.surfTaken || {};
     state.artifacts = d.artifacts || 0;
+    state.kindsMet = d.kindsMet || {};
+    state.kindsFiled = d.kindsFiled || {};
     state.sector.wind = d.wind;
     state.sector.windDay = d.windDay;
     return state;
@@ -332,6 +342,14 @@ function tryLiftoff() {
   saveGame(state);
 }
 
+// Filing a discovery card away — by click or by the crew when its time runs
+// out — files its Atlas kind into the log (surface finds only; orbit
+// discoveries carry no kind and simply close).
+function closeCard(state) {
+  if (state.card && state.card.entry) fileKind(state, state.card.entry.kind);
+  state.card = null;
+}
+
 function hitAt(x, y) {
   for (let i = state.ui.length - 1; i >= 0; i -= 1) {
     const r = state.ui[i];
@@ -378,7 +396,9 @@ function handleAction(hit) {
   if (id === 'dock') { tryDock(); return; }
   if (id === 'land') { tryLand(); return; }
   if (id === 'liftoff') { tryLiftoff(); return; }
-  if (id === 'card') { state.card = null; return; }
+  if (id === 'card') { closeCard(state); return; }
+  if (id === 'atlas') { state.showAtlas = true; return; }
+  if (id === 'close-atlas') { state.showAtlas = false; return; }
   if (id === 'tleft' || id === 'tright') return; // hold-to-drive: pointer events own these
   if (id === 'upgrade') {
     const r = buyUpgrade(state, data.upgradeId);
@@ -426,6 +446,9 @@ function frame(now) {
             text: `Recovered on the surface of ${state.surface.siteName}. No orbit scan ever saw it.`,
             site: state.surface.siteName, day: state.day, rarity: got.rarity,
             effect: `+${got.science} SCIENCE`, science: got.science, sprite: state.surface.siteType,
+            // The card names its Atlas cell: family and form (the matrix).
+            kind: `${state.surface.siteType}:${got.i}`,
+            kindLabel: `${FAMILY_LABEL[state.surface.siteType] || state.surface.siteType} · FORM ${FORM_SHORT[got.i] || got.i + 1}`,
           },
           t: 0,
         };
@@ -482,10 +505,10 @@ function frame(now) {
         else state.message = r.reason;
       }
     }
-    // The discovery card's clock.
+    // The discovery card's clock: when it runs out, the crew files it.
     if (state.card) {
       state.card.t += dt;
-      if (state.card.t > 6) state.card = null;
+      if (state.card.t > 6) closeCard(state);
     }
     // The storm's voice, louder as it closes.
     state.stormSoundT -= dt;

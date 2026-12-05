@@ -6,7 +6,9 @@ import { drawSprite, sprite } from './sprites.js';
 import { discoveryCount } from './discoveries.js';
 import { finalScore, endTitle, endText, ledgerLines, gradeFor, shipCondition } from './economy.js';
 import { frontXAt } from './storm.js';
-import { reg } from './render.js';
+import { reg, drawAtlasPanel } from './render.js';
+import { kindsMet, kindsFiled, FAMILIES, FAMILY_CODE, kindKey } from './atlas.js';
+import { SURFACE_THEMES } from './surface.js';
 
 const RECORDS_KEY = 'driftline-records-v2';
 
@@ -102,6 +104,8 @@ export function drawTitle(ctx, state) {
   by += 62;
   menuButton(ctx, state, 'seed', bx, by, bw, 52, 'NEW SECTOR SEED', 'Current seed ' + state.seed);
   menuButton(ctx, state, 'sound', 1180, 16, 48, 32, state.sound ? 'SND' : 'MUTE');
+  // THE ATLAS, from the menu too: the matrix and its count, one tap away.
+  menuButton(ctx, state, 'atlas', 880, 678, 340, 52, 'THE ATLAS', `${kindsMet(state)} OF 32 KINDS MET · ${kindsFiled(state)} FILED`);
 
   // Best ledger on the title screen.
   const recs = loadRecords();
@@ -122,12 +126,13 @@ export function drawTitle(ctx, state) {
   ctx.fillText('WASD / ARROWS thrust · CLICK a site to select · SCAN reveals · JUMP spends fuel · DOCK to land', 60, 772);
   if (state.howto) drawHowTo(ctx, state);
   if (state.showRecords) drawRecords(ctx, state);
+  if (state.showAtlas) drawAtlasPanel(ctx, state);
 }
 
 function drawHowTo(ctx, state) {
   ctx.fillStyle = 'rgba(4, 26, 56, 0.88)';
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  const w = 680, h = 560, x = (VIEW.width - w) / 2, y = (VIEW.height - h) / 2;
+  const w = 680, h = 600, x = (VIEW.width - w) / 2, y = (VIEW.height - h) / 2;
   ctx.fillStyle = PALETTE.panel;
   ctx.fillRect(x, y, w, h);
   ctx.strokeStyle = PALETTE.gold;
@@ -146,6 +151,10 @@ function drawHowTo(ctx, state) {
     ['UPGRADES', 'Spend SCIENCE in the shop. Find a RELIC STATION to unlock it.'],
     ['LAND', 'Dock, then LAND (6 FUEL) to drive the rover. Surface finds pay more —'],
     ['', 'but every metre out is owed back. The RETURN COST is always on screen.'],
+    ['RINGS', 'Sites sit in 4 rings around your start. A site pays its science'],
+    ['', 'times its ring — x1, x2, x4, and THE CRADLE x8 — at dock and on finds.'],
+    ['ATLAS', 'Every surface find is a KIND: 8 families x 4 forms. Take a find to'],
+    ['', 'meet its kind; file its card to file the kind. Open the ATLAS on the rail.'],
     ['STORM', 'A storm eats the sector from the west, one site at a time, every day.'],
     ['', 'A swallowed site is gone. Cross early, or not at all.'],
     ['LOSE', 'Fuel 0 between sites and the Kestrel is ADRIFT. The survey freezes.'],
@@ -158,7 +167,7 @@ function drawHowTo(ctx, state) {
     ctx.font = SANS(13, false);
     ctx.fillStyle = PALETTE.pale;
     ctx.fillText(body, x + 150, cy);
-    cy += 30;
+    cy += 27;
   }
   ctx.font = SANS(12, false);
   ctx.fillStyle = PALETTE.road;
@@ -204,7 +213,7 @@ export function drawEnd(ctx, state) {
   else { ctx.fillStyle = PALETTE.deep; ctx.fillRect(0, 0, VIEW.width, VIEW.height); }
   ctx.fillStyle = 'rgba(4, 26, 56, 0.82)';
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  const w = 780, h = 560, x = (VIEW.width - w) / 2, y = (VIEW.height - h) / 2;
+  const w = 780, h = 584, x = (VIEW.width - w) / 2, y = (VIEW.height - h) / 2;
   ctx.fillStyle = PALETTE.panel;
   ctx.fillRect(x, y, w, h);
   ctx.strokeStyle = state.over.kind === 'win' ? PALETTE.gold : PALETTE.red;
@@ -259,6 +268,43 @@ export function drawEnd(ctx, state) {
   ctx.font = SANS(11);
   ctx.fillStyle = PALETTE.road;
   ctx.fillText('GRADE', lx + 376, cy + 22);
+  // THE ATLAS in miniature (v-next+): the same 8x4 matrix under the score —
+  // families across the top, forms down the side, met kinds lit in their
+  // world's own colour, filed kinds framed in gold.
+  ctx.font = SANS(11);
+  ctx.fillStyle = PALETTE.gold;
+  ctx.fillText(`THE ATLAS — ${kindsMet(state)} OF 32 KINDS MET · ${kindsFiled(state)} FILED`, lx, cy + 26);
+  FAMILIES.forEach((type, i) => {
+    ctx.font = SANS(8);
+    ctx.fillStyle = PALETTE.road;
+    ctx.fillText(FAMILY_CODE[type], lx + 30 + i * 24, cy + 42);
+    const theme = SURFACE_THEMES[type] || SURFACE_THEMES.terran;
+    for (let f = 0; f < 4; f += 1) {
+      const key = kindKey(type, f);
+      const met = !!(state.kindsMet || {})[key];
+      const filed = !!(state.kindsFiled || {})[key];
+      const cxp = lx + 30 + i * 24;
+      const cyp = cy + 48 + f * 11;
+      if (met) {
+        ctx.fillStyle = theme.icon;
+        ctx.fillRect(cxp, cyp, 18, 8);
+      } else {
+        ctx.strokeStyle = 'rgba(100, 134, 172, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cxp + 0.5, cyp + 0.5, 17, 7);
+      }
+      if (filed) {
+        ctx.strokeStyle = PALETTE.gold;
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(cxp - 0.5, cyp - 0.5, 19, 9);
+      }
+    }
+  });
+  for (let f = 0; f < 4; f += 1) {
+    ctx.font = SANS(8);
+    ctx.fillStyle = PALETTE.road;
+    ctx.fillText(`F${f + 1}`, lx, cy + 48 + f * 11 + 8);
+  }
   ctx.font = SANS(13, false);
   ctx.fillStyle = PALETTE.pale;
   // Right column: the route map — the sector as it was flown (v-next).

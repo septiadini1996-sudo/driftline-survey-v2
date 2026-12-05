@@ -14,6 +14,7 @@ import { finalScore, checkEnd } from './economy.js';
 import { jumpTo, dockAt, selectSite } from './main.js';
 import { stormRefresh, sitesStanding } from './storm.js';
 import { makeSurface, stepSurface, collectAt, returnCost, atLander } from './surface.js';
+import { fileKind, kindsMet, kindsFiled } from './atlas.js';
 
 function nearestUnlanded(state) {
   const list = state.sector.sites.filter((s) => !s.landed && s.type !== 'cradle');
@@ -82,6 +83,38 @@ export function runSelfTest(state, kind) {
       if (taken.length < 1) return `SELFTEST FAIL storm: nothing swallowed by day 20 (standing=${standing})`;
       if (standing !== 12 - state.sector.sites.filter((s) => s.swallowed).length) return 'SELFTEST FAIL storm: standing count disagrees';
       return `SELFTEST PASS storm taken=${taken.map((s) => s.name).join('|')} standing=${standing}`;
+    }
+    if (kind === 'atlas') {
+      // The rings band 4/4/3/1 with multipliers 1/2/4/8, the Cradle alone in
+      // Ring 4; a dock pays value x ring; a surface find is priced base x
+      // VEILED x ring and fills its Atlas cell; filing files it.
+      const sector = state.sector;
+      const counts = [1, 2, 3, 4].map((n) => sector.sites.filter((s) => s.ring === n).length);
+      if (counts.join(',') !== '4,4,3,1') return `SELFTEST FAIL atlas: ring counts ${counts.join('/')}`;
+      const cradle = sector.sites.find((s) => s.type === 'cradle');
+      if (cradle.ring !== 4 || cradle.mult !== 8) return 'SELFTEST FAIL atlas: cradle is not Ring 4 x8';
+      const mults = [1, 2, 3, 4].map((n) => sector.sites.find((s) => s.ring === n).mult);
+      if (mults.join(',') !== '1,2,4,8') return `SELFTEST FAIL atlas: ring mults ${mults.join('/')}`;
+      const target = sector.sites.filter((s) => s.type === 'cache').sort((a, b) => b.mult - a.mult)[0];
+      state.fuel = state.fuelCap;
+      jumpTo(state, target);
+      scanSite(state, target);
+      const before = state.science;
+      dockAt(state, target);
+      const expect = target.value * target.mult; // the cache discovery pays fuel, not science
+      if (state.science - before !== expect) return `SELFTEST FAIL atlas: dock paid ${state.science - before}, expected ${expect}`;
+      const ember = sector.sites.find((s) => s.type === 'ember');
+      const surf = makeSurface(state, ember);
+      let got = null;
+      for (let i = 0; i < 500 && !got; i += 1) { stepSurface(state, surf, { right: true }, 1 / 30); got = collectAt(state, surf); }
+      if (!got) return 'SELFTEST FAIL atlas: no ember find collected';
+      if (!state.kindsMet[`${ember.type}:${got.i}`]) return 'SELFTEST FAIL atlas: kind not MET after take';
+      const stack = ember.mult * (surf.veiled ? SURFACE.veiledBonus : 1);
+      const base = got.science / stack;
+      if (!Number.isInteger(base) || base < 15 || base > 45) return `SELFTEST FAIL atlas: find science ${got.science} is not base x${stack}`;
+      fileKind(state, `${ember.type}:${got.i}`);
+      if (kindsFiled(state) !== 1) return 'SELFTEST FAIL atlas: kind not FILED';
+      return `SELFTEST PASS atlas rings=4/4/3/1 mults=1/2/4/8 dock=${expect} kinds=${kindsMet(state)} filed=${kindsFiled(state)}`;
     }
     if (kind === 'adrift') {
       // Burn the tank: jump to the farthest site again and again, then thrust dry.
@@ -273,8 +306,40 @@ export function stageShot(state, name) {
     state.day = 4;
     return;
   }
-  if (name === 'end') {
+  if (name === 'atlas') {
+    // Verification staging: the Atlas panel open over a survey in progress —
+    // three worlds landed, six kinds met on their surfaces, three filed.
+    let filed = 0;
+    for (const t of ['terran', 'ember', 'garden']) {
+      const site = state.sector.sites.find((s) => s.type === t);
+      state.fuel = state.fuelCap;
+      if (!inScanRange(state, site)) jumpTo(state, site);
+      scanSite(state, site);
+      if (!inDockRange(state.ship, site)) jumpTo(state, site);
+      dockAt(state, site);
+      if (state.decision) chooseDecision(state, 2);
+      state.fuel = 80;
+      const surf = makeSurface(state, site);
+      state.surface = surf;
+      for (let i = 0; i < 260 && surf.finds.filter((f) => f.taken).length < 2; i += 1) {
+        stepSurface(state, surf, { right: true }, 1 / 30);
+        collectAt(state, surf);
+      }
+      state.surface = null;
+      for (const f of surf.finds) if (f.taken && filed < 3) { fileKind(state, `${t}:${f.i}`); filed += 1; }
+    }
+    state.showAtlas = true;
+    state.card = null;
+    state.decision = null;
+    state.flash = 0;
+    state.fuel = 57;
+    state.day = 9;
+    return;
+  }
+  if (name === 'end' || name === 'endatlas') {
     // Verification staging: a finished survey — three landings, then the end.
+    // 'endatlas' first walks the home world's surface, so the end screen's
+    // miniature matrix has kinds in it.
     const order = ['terran', 'ice', 'garden'].map((t) => state.sector.sites.find((s) => s.type === t));
     for (const site of order) {
       state.fuel = state.fuelCap;
@@ -283,6 +348,19 @@ export function stageShot(state, name) {
       if (!inDockRange(state.ship, site)) jumpTo(state, site);
       dockAt(state, site);
       if (state.decision) chooseDecision(state, 2);
+    }
+    if (name === 'endatlas') {
+      const home = state.sector.sites[0];
+      state.fuel = 80;
+      const surf = makeSurface(state, home);
+      state.surface = surf;
+      for (let i = 0; i < 260 && surf.finds.filter((f) => f.taken).length < 2; i += 1) {
+        stepSurface(state, surf, { right: true }, 1 / 30);
+        collectAt(state, surf);
+      }
+      state.surface = null;
+      const first = surf.finds.find((f) => f.taken);
+      if (first) fileKind(state, `${home.type}:${first.i}`);
     }
     state.fuel = 23;
     state.day = 17;

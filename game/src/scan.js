@@ -40,7 +40,9 @@ export function scanSite(state, site) {
   return { ok: true, free: chk.free };
 }
 
-/** The card data a scanned site shows: contents, value, hazard, dock cost. */
+/** The card data a scanned site shows: contents, value, hazard, dock cost.
+ *  `value` is what docking actually pays: the site's base science times its
+ *  ring multiplier (the ring is part of the price, never a surprise). */
 export function siteCard(state, site) {
   if (!site) return null;
   const dist = Math.hypot(state.ship.x - site.x, state.ship.y - site.y);
@@ -48,7 +50,10 @@ export function siteCard(state, site) {
     name: site.name,
     label: site.label,
     scanned: site.scanned,
-    value: site.value,
+    value: site.value * (site.mult || 1),
+    baseValue: site.value,
+    ring: site.ring || 1,
+    mult: site.mult || 1,
     hazard: site.hazard,
     distance: Math.round(dist),
     jumpFuel: Math.max(4, Math.ceil(dist / ECON.jumpDiv)),

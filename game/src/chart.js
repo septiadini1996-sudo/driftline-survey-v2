@@ -1,7 +1,7 @@
 // DRIFTLINE — chart.js
 // Builds the survey sector from a seed: 12 painted sites on a loose grid across the
 // chart, THE CRADLE always at the far edge, plus the solar wind for the day.
-import { CHART, SITE_TYPES } from './config.js';
+import { CHART, SITE_TYPES, RING_MULT } from './config.js';
 import { makeRng } from './random.js';
 
 const SITE_NAMES = {
@@ -50,11 +50,31 @@ export function generateSector(seed) {
   });
   // The Cradle is always the farthest site, at the chart's far edge.
   const cradle = sites.find((s) => s.type === 'cradle');
-  cradle.x = CHART.x + CHART.w - 58;
+  cradle.x = CHART.x + CHART.w - 88;
   cradle.y = CHART.y + CHART.h * 0.52;
+  // THE RINGS: concentric pay bands around the Kestrel's starting point (the
+  // ship launches from just west of the home site — the same offset newState
+  // parks it at). Sites are banded by true distance from that origin: the 4
+  // nearest are Ring 1, the next 4 Ring 2, the next 3 Ring 3, the Cradle
+  // alone is Ring 4. Deterministic from the seed, like everything else here.
+  const origin = { x: sites[0].x - 70, y: sites[0].y + 40 };
+  const byDistance = sites
+    .filter((s) => s.type !== 'cradle')
+    .map((s) => ({ s, d: Math.hypot(s.x - origin.x, s.y - origin.y) }))
+    .sort((a, b) => a.d - b.d);
+  byDistance.forEach((e, idx) => { e.s.ring = idx < 4 ? 1 : idx < 8 ? 2 : 3; });
+  cradle.ring = 4;
+  for (const s of sites) s.mult = RING_MULT[s.ring - 1];
+  const rings = [1, 2, 3, 4].map((n) => {
+    const inRing = sites.filter((s) => s.ring === n);
+    const r = Math.max(...inRing.map((s) => Math.hypot(s.x - origin.x, s.y - origin.y))) + 58;
+    return { n, mult: RING_MULT[n - 1], r };
+  });
   return {
     seed,
     sites,
+    origin,
+    rings,
     wind: { angle: rng.range(0, Math.PI * 2), strength: 1 },
     windDay: 1,
   };

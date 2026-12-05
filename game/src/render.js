@@ -9,7 +9,8 @@ import { discoveryCount, RARITY } from './discoveries.js';
 import { ledgerLines } from './economy.js';
 import { jumpCost } from './physics.js';
 import { frontXAt, stormLevel, sitesStanding } from './storm.js';
-import { groundH, returnCost, atLander, SURFACE_THEMES, FIND_ICONS } from './surface.js';
+import { groundH, returnCost, atLander, SURFACE_THEMES, FIND_ICONS, SURFACE_FINDS } from './surface.js';
+import { kindsMet, kindsFiled, FAMILIES, FAMILY_LABEL, FORM_LABEL, kindKey } from './atlas.js';
 
 const PLANET_TYPES = ['terran', 'ember', 'ice', 'garden'];
 
@@ -154,7 +155,8 @@ function drawBanner(ctx, state) {
   ctx.strokeStyle = 'rgba(245, 198, 29, 0.35)';
   ctx.strokeRect(3.5, y + 3.5, VIEW.width - 7, 33);
   text(ctx, b.headline, 640, y + 19, FONT(19), PALETTE.gold, 'center');
-  text(ctx, `${b.chain1}   ·   ${b.chain2}`, 640, y + 34, SANS(11), PALETTE.cream, 'center');
+  // The Atlas counter rides the banner: the collection, counted, in every frame.
+  text(ctx, `${b.chain1}   ·   ${b.chain2}   ·   ATLAS ${kindsMet(state)}/32 MET · ${kindsFiled(state)} FILED`, 640, y + 34, SANS(11), PALETTE.cream, 'center');
 }
 
 // ---- the storm ---------------------------------------------------------------
@@ -253,6 +255,160 @@ export function drawVeiled(ctx, site, x, y, r) {
   text(ctx, '?', x, by + br * 0.38, SANS(Math.round(br * 1.15)), PALETTE.gold, 'center');
 }
 
+// ---- the vista ---------------------------------------------------------------
+// The whole universe, painted deep (Cio's reference frame, 5 Dec): violet
+// nebula clouds, a second starfield for depth, a burning sun limb anchored
+// to the chart's corner, and two giant painted worlds hanging in the far
+// field — a banded giant and a ringed giant — behind everything the Kestrel
+// flies through. Decoration only: no site, no mechanic reads from this.
+function drawVista(ctx, state) {
+  // Nebula clouds: soft violet, magenta and teal depths over the painting.
+  const clouds = [
+    [0.30, 0.30, 340, 'rgba(122, 60, 200, 0.20)'],
+    [0.72, 0.62, 390, 'rgba(150, 40, 140, 0.13)'],
+    [0.55, 0.16, 260, 'rgba(18, 120, 200, 0.16)'],
+    [0.16, 0.78, 300, 'rgba(200, 90, 40, 0.10)'],
+  ];
+  for (const [fx, fy, r, c] of clouds) {
+    const gx = CHART.x + fx * CHART.w;
+    const gy = CHART.y + fy * CHART.h;
+    const g = ctx.createRadialGradient(gx, gy, 10, gx, gy, r);
+    g.addColorStop(0, c);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(gx - r, gy - r, r * 2, r * 2);
+  }
+  // A second, deeper starfield inside the chart, plus a few bright sparkles.
+  for (let i = 0; i < 80; i += 1) {
+    const sx = CHART.x + ((i * 211.3) % CHART.w);
+    const sy = CHART.y + ((i * 97.7) % CHART.h);
+    const tw = 0.3 + 0.35 * Math.sin(state.time * 1.3 + i * 2.3);
+    ctx.globalAlpha = Math.max(0.08, tw);
+    ctx.fillStyle = i % 9 === 0 ? PALETTE.gold : PALETTE.pale;
+    ctx.fillRect(sx, sy, i % 13 === 0 ? 2.2 : 1.3, i % 13 === 0 ? 2.2 : 1.3);
+  }
+  ctx.globalAlpha = 1;
+  for (let i = 0; i < 5; i += 1) {
+    const sx = CHART.x + ((i * 331.7 + 90) % CHART.w);
+    const sy = CHART.y + ((i * 149.3 + 60) % CHART.h);
+    const s = 5 + 2.5 * Math.sin(state.time * 2 + i * 1.9);
+    ctx.strokeStyle = 'rgba(217, 242, 251, 0.75)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(sx - s, sy); ctx.lineTo(sx + s, sy);
+    ctx.moveTo(sx, sy - s); ctx.lineTo(sx, sy + s);
+    ctx.stroke();
+  }
+  // The sun: a burning limb anchored to the chart's south-west corner, its
+  // light breathing slowly. The storm, when it comes, eats this too.
+  const sunX = CHART.x - 36;
+  const sunY = CHART.y + CHART.h + 52;
+  const sunR = 205 + Math.sin(state.time * 0.7) * 5;
+  const glow = ctx.createRadialGradient(sunX, sunY, sunR * 0.4, sunX, sunY, sunR * 1.9);
+  glow.addColorStop(0, 'rgba(255, 140, 30, 0.42)');
+  glow.addColorStop(0.55, 'rgba(255, 90, 20, 0.16)');
+  glow.addColorStop(1, 'rgba(255, 90, 20, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(sunX - sunR * 1.9, sunY - sunR * 1.9, sunR * 3.8, sunR * 3.8);
+  const body = ctx.createRadialGradient(sunX - sunR * 0.25, sunY - sunR * 0.3, sunR * 0.1, sunX, sunY, sunR);
+  body.addColorStop(0, '#FFF3C4');
+  body.addColorStop(0.45, '#FFC63D');
+  body.addColorStop(0.78, '#FF7A1E');
+  body.addColorStop(1, '#E83E0C');
+  ctx.fillStyle = body;
+  ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2); ctx.fill();
+  // Flare arcs crawling on the limb.
+  ctx.strokeStyle = 'rgba(255, 220, 130, 0.55)';
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 3; i += 1) {
+    const a0 = -2.4 + i * 0.5 + Math.sin(state.time * 0.5 + i) * 0.08;
+    ctx.beginPath(); ctx.arc(sunX, sunY, sunR + 6 + i * 7, a0, a0 + 0.55); ctx.stroke();
+  }
+  // The banded giant, high in the west.
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+  drawSprite(ctx, 'terran', CHART.x + 208, CHART.y + 116, 330, 0);
+  ctx.restore();
+  // The ringed giant, high in the east: rings behind, planet, rings in front.
+  const rgX = CHART.x + CHART.w - 208;
+  const rgY = CHART.y + 118;
+  const rgS = 235;
+  const ringBands = [[0.84, 9, 'rgba(217,242,251,0.40)'], [1.02, 5, 'rgba(245,198,29,0.38)'], [1.18, 3, 'rgba(217,242,251,0.28)']];
+  ctx.save();
+  ctx.globalAlpha = 0.55;
+  ctx.translate(rgX, rgY);
+  ctx.scale(1, 0.34);
+  for (const [r, w, c] of ringBands) {
+    ctx.strokeStyle = c;
+    ctx.lineWidth = w;
+    ctx.beginPath(); ctx.arc(0, 0, rgS * r, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.globalAlpha = 0.55;
+  drawSprite(ctx, 'ice', rgX, rgY, rgS, 0);
+  ctx.restore();
+  ctx.save();
+  ctx.globalAlpha = 0.55;
+  ctx.translate(rgX, rgY);
+  ctx.scale(1, 0.34);
+  for (const [r, w, c] of ringBands) {
+    ctx.strokeStyle = c;
+    ctx.lineWidth = w;
+    ctx.beginPath(); ctx.arc(0, 0, rgS * r, 0, Math.PI); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ---- the rings ---------------------------------------------------------------
+// Concentric pay bands around the Kestrel's starting point, drawn faint so
+// the painted worlds stay the heroes — but the bands and their prices are
+// always readable: RING n · PAYS xM, riding each circle's up-right arc.
+function drawRings(ctx, state) {
+  const sector = state.sector;
+  if (!sector.origin || !sector.rings) return;
+  const o = sector.origin;
+  for (const ring of sector.rings) {
+    ctx.strokeStyle = 'rgba(245, 198, 29, 0.22)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 7]);
+    ctx.beginPath(); ctx.arc(o.x, o.y, ring.r, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+// The ring labels ride ON TOP of the painted worlds (drawn after the sites):
+// a price tag the planets cannot swallow, chipped in dark navy on the arc.
+function drawRingLabels(ctx, state) {
+  const sector = state.sector;
+  if (!sector.origin || !sector.rings) return;
+  const o = sector.origin;
+  for (const ring of sector.rings) {
+    const label = `RING ${ring.n} · PAYS ×${ring.mult}`;
+    let placed = false;
+    for (const a of [-0.15, -0.3, -0.45, -0.6, -0.8, -1.0, 0.05]) {
+      const lx = o.x + Math.cos(a) * ring.r;
+      const ly = o.y + Math.sin(a) * ring.r;
+      if (lx > CHART.x + 56 && lx < CHART.x + CHART.w - 56 && ly > CHART.y + 16 && ly < CHART.y + CHART.h - 8) {
+        ctx.font = SANS(9);
+        const twd = ctx.measureText(label).width + 12;
+        ctx.fillStyle = 'rgba(4, 26, 56, 0.78)';
+        ctx.fillRect(lx - twd / 2, ly - 9, twd, 13);
+        ctx.strokeStyle = 'rgba(245, 198, 29, 0.4)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(lx - twd / 2 + 0.5, ly - 8.5, twd - 1, 12);
+        text(ctx, label, lx, ly + 1, SANS(9), 'rgba(245, 198, 29, 0.9)', 'center');
+        placed = true;
+        break;
+      }
+    }
+    if (!placed && ring.n === 4) {
+      const cradle = sector.sites.find((s) => s.type === 'cradle');
+      if (cradle) text(ctx, label, cradle.x, cradle.y - cradle.radius - 16, SANS(9), 'rgba(245, 198, 29, 0.9)', 'center');
+    }
+  }
+}
+
 function drawChart(ctx, state) {
   const neb = sprite('nebula');
   ctx.save();
@@ -261,6 +417,9 @@ function drawChart(ctx, state) {
   ctx.clip();
   if (neb) ctx.drawImage(neb, 0, 0, VIEW.width, VIEW.height);
   else { ctx.fillStyle = PALETTE.deep; ctx.fillRect(CHART.x, CHART.y, CHART.w, CHART.h); }
+
+  drawVista(ctx, state);
+  drawRings(ctx, state);
 
   // Visited route line.
   ctx.strokeStyle = 'rgba(46, 143, 232, 0.55)';
@@ -297,7 +456,9 @@ function drawChart(ctx, state) {
   ctx.restore();
 
   // Asteroids on slow crossings (v-next): seeded rocks, painted-look polygons.
-  for (let i = 0; i < 7; i += 1) {
+  // A denser field (Cio's reference frame): eleven rocks, and one of them
+  // carries a glowing crystal — the kind of thing a surveyor's eye catches.
+  for (let i = 0; i < 11; i += 1) {
     const sp = 5 + (i % 3) * 2.5;
     const ax = CHART.x + ((i * 331.7 + state.time * sp) % (CHART.w + 60)) - 30;
     const ay = CHART.y + ((i * 173.3) % CHART.h) + Math.sin(state.time * 0.3 + i * 2.1) * 12;
@@ -320,6 +481,25 @@ function drawChart(ctx, state) {
     ctx.lineWidth = 1.2;
     ctx.stroke();
     ctx.restore();
+    if (i === 3) {
+      // The crystal asteroid: a lit diamond riding its rock, halo and all.
+      const pulse = 0.7 + 0.3 * Math.sin(state.time * 3);
+      const cg = ctx.createRadialGradient(ax, ay - r - 6, 2, ax, ay - r - 6, 26);
+      cg.addColorStop(0, `rgba(18, 181, 229, ${0.5 * pulse})`);
+      cg.addColorStop(1, 'rgba(18, 181, 229, 0)');
+      ctx.fillStyle = cg;
+      ctx.beginPath(); ctx.arc(ax, ay - r - 6, 26, 0, Math.PI * 2); ctx.fill();
+      ctx.save();
+      ctx.translate(ax, ay - r - 6);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#7FE7FF';
+      const cs = 6.5 * pulse + 2;
+      ctx.fillRect(-cs / 2, -cs / 2, cs, cs);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-cs / 2, -cs / 2, cs, cs);
+      ctx.restore();
+    }
   }
 
   // The plotted route to the selected site, its light running (v-next).
@@ -335,6 +515,22 @@ function drawChart(ctx, state) {
     ctx.lineTo(selSite.x, selSite.y);
     ctx.stroke();
     ctx.restore();
+    // The route's price tag, riding its midpoint (the reference frame's
+    // labelled objective line): distance in the open, in a dark chip.
+    const distKm = Math.round(Math.hypot(selSite.x - state.ship.x, selSite.y - state.ship.y));
+    if (distKm > 130) {
+      const mx = (state.ship.x + selSite.x) / 2;
+      const my = (state.ship.y + selSite.y) / 2 - 12;
+      const label = `${distKm} KM`;
+      ctx.font = SANS(10);
+      const lw = ctx.measureText(label).width + 14;
+      ctx.fillStyle = 'rgba(4, 26, 56, 0.8)';
+      ctx.fillRect(mx - lw / 2, my - 10, lw, 16);
+      ctx.strokeStyle = 'rgba(18, 181, 229, 0.7)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(mx - lw / 2 + 0.5, my - 9.5, lw - 1, 15);
+      text(ctx, label, mx, my + 2, SANS(10), PALETTE.cyan, 'center');
+    }
   }
 
   // Sites.
@@ -452,7 +648,7 @@ function drawChart(ctx, state) {
     ctx.save();
     ctx.translate(ship.x, ship.y);
     ctx.rotate(ship.angle);
-    const fl = (30 + Math.sin(state.time * 31) * 9) * (state.travel ? 1.7 : 1);
+    const fl = (48 + Math.sin(state.time * 31) * 10) * (state.travel ? 2.2 : 1);
     const grad = ctx.createLinearGradient(-40, 0, -40 - fl, 0);
     grad.addColorStop(0, 'rgba(255, 243, 214, 0.95)');
     grad.addColorStop(0.4, 'rgba(249, 122, 30, 0.85)');
@@ -529,10 +725,13 @@ function drawChart(ctx, state) {
     let title = `${s.name} — ${s.label}`;
     while (ctx.measureText(title).width > cw - 16 && title.length > 4) title = title.slice(0, -4) + '…';
     text(ctx, title, cx + 8, cy + 15, SANS(10), PALETTE.cream);
-    const val = s.scanned ? `VALUE ${s.value} · ${s.hazard ? `HAZARD ${s.hazard}` : 'SAFE'}` : 'UNSCANNED — SCAN TO REVEAL';
+    const val = s.scanned ? `VALUE ${s.value * (s.mult || 1)} · RING ${s.ring} ×${s.mult || 1}` : 'UNSCANNED — SCAN TO REVEAL';
     text(ctx, val, cx + 8, cy + 30, SANS(9), s.scanned ? PALETTE.pale : PALETTE.road);
     text(ctx, `DOCK ${jumpCost(ship, s)} FUEL`, cx + 8, cy + 44, SANS(9), PALETTE.gold);
   }
+
+  // Ring price labels last of all in the chart: nothing covers the prices.
+  drawRingLabels(ctx, state);
 }
 
 // ---- left panel: category action cards (slim rail, v-next layout) -----------
@@ -542,6 +741,16 @@ function drawLeftPanel(ctx, state) {
   const pw = LEFT.w - 16;
   let y = LEFT.y + 10;
   text(ctx, 'NAVIGATE', px + 4, y + 12, SANS(12), PALETTE.gold);
+  // THE ATLAS chip: the collection count, always on the rail, opens the matrix.
+  const chipX = px + 92;
+  const chipW = pw - 92;
+  ctx.fillStyle = 'rgba(1, 85, 144, 0.7)';
+  ctx.fillRect(chipX, y + 1, chipW, 18);
+  ctx.strokeStyle = PALETTE.gold;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(chipX + 0.5, y + 1.5, chipW - 1, 17);
+  text(ctx, `ATLAS ${kindsMet(state)}/32`, chipX + chipW / 2, y + 14, SANS(9), PALETTE.gold, 'center');
+  reg(state, 'atlas', chipX, y + 1, chipW, 18);
   y += 28;
   // Nearest sites as action cards.
   const ship = state.ship;
@@ -559,8 +768,9 @@ function drawLeftPanel(ctx, state) {
     ctx.strokeRect(px + 0.5, y + 0.5, pw - 1, h - 1);
     ctx.font = SANS(11);
     let nm = `${s.scanned ? '●' : '?'} ${s.name}`;
-    while (ctx.measureText(nm).width > pw - 12 && nm.length > 4) nm = nm.slice(0, -4) + '…';
+    while (ctx.measureText(nm).width > pw - 56 && nm.length > 4) nm = nm.slice(0, -4) + '…';
     text(ctx, nm, px + 8, y + 17, SANS(11), PALETTE.cream);
+    text(ctx, `R${s.ring} ×${s.mult || 1}`, px + pw - 8, y + 17, SANS(9), PALETTE.gold, 'right');
     text(ctx, `${s.label}`, px + 8, y + 31, SANS(9), PALETTE.road);
     text(ctx, `${Math.round(d)} KM · JUMP ${jumpCost(ship, s)} F`, px + 8, y + 43, SANS(9), PALETTE.gold);
     reg(state, 'site', px, y, pw, h, { siteId: s.id });
@@ -623,8 +833,8 @@ function drawRightPanel(ctx, state) {
     let nm = sel.name;
     while (ctx.measureText(nm).width > pw - 12 && nm.length > 4) nm = nm.slice(0, -4) + '…';
     text(ctx, nm, px + pw / 2, y + 92, FONT(16), PALETTE.cream, 'center');
-    text(ctx, sel.label, px + pw / 2, y + 107, SANS(9), PALETTE.road, 'center');
-    text(ctx, sel.scanned ? `VALUE ${sel.value} SCIENCE` : 'VALUE UNKNOWN', px + 10, y + 127, SANS(10), PALETTE.gold);
+    text(ctx, `${sel.label} · RING ${sel.ring} ×${sel.mult || 1}`, px + pw / 2, y + 107, SANS(9), PALETTE.road, 'center');
+    text(ctx, sel.scanned ? `VALUE ${card.value} SCIENCE` : 'VALUE UNKNOWN', px + 10, y + 127, SANS(10), PALETTE.gold);
     const status = sel.landed ? 'SURVEYED ✓' : sel.swallowed ? 'STORM-TAKEN' : 'UNSURVEYED';
     text(ctx, `${sel.hazard ? `HAZARD LEVEL ${sel.hazard}` : 'NO HAZARD'} · ${status}`, px + 10, y + 142, SANS(10), sel.hazard ? PALETTE.red : PALETTE.green);
     const textEnd = wrapText(ctx, card.text, px + 10, y + 159, pw - 20, 12.5, SANS(10, false), PALETTE.pale);
@@ -752,8 +962,61 @@ export function drawDiscoveryCard(ctx, state) {
     : (d.effect || `SCIENCE +${d.science || 0}`);
   text(ctx, payoff, x + 136, Math.min(textEnd + 20, y + h - 12), SANS(11), PALETTE.gold);
   text(ctx, 'CLICK TO FILE IT', x + w - 14, y + 20, SANS(9), PALETTE.road, 'right');
+  // A surface find's card names its Atlas cell — family and form.
+  if (d.kindLabel) text(ctx, `ATLAS — ${d.kindLabel}`, x + w - 14, y + 36, SANS(9), PALETTE.gold, 'right');
   ctx.restore();
   reg(state, 'card', x, y, w, h);
+}
+
+// ---- THE ATLAS panel ---------------------------------------------------------
+// The collection matrix, full-size: 8 families down the side, 4 forms across,
+// every cell a find with its own painted icon. A met kind lights up; a filed
+// kind earns the gold edge; an unmet kind waits as a ghost of its silhouette.
+export function drawAtlasPanel(ctx, state) {
+  ctx.fillStyle = 'rgba(4, 26, 56, 0.78)';
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  const w = 820, h = 592;
+  const x = (VIEW.width - w) / 2, y = (VIEW.height - h) / 2;
+  panel(ctx, x, y, w, h, PALETTE.gold);
+  text(ctx, 'THE ATLAS', x + 28, y + 46, FONT(26), PALETTE.gold);
+  text(ctx, 'EVERY SURFACE FIND IS A KIND — 8 FAMILIES × 4 FORMS', x + 28, y + 68, SANS(11), PALETTE.road);
+  text(ctx, `${kindsMet(state)} OF 32 KINDS MET · ${kindsFiled(state)} FILED`, x + w - 28, y + 46, SANS(13), PALETTE.gold, 'right');
+  const labelW = 158;
+  const cx0 = x + 28 + labelW;
+  const pitch = 148, cw = 140, chh = 44;
+  text(ctx, 'FAMILY', x + 28, y + 96, SANS(10), PALETTE.road);
+  FORM_LABEL.forEach((fl, i) => {
+    text(ctx, fl, cx0 + i * pitch + cw / 2, y + 96, SANS(10), PALETTE.road, 'center');
+  });
+  FAMILIES.forEach((type, row) => {
+    const ry = y + 108 + row * 52;
+    text(ctx, FAMILY_LABEL[type], x + 28, ry + 20, FONT(15), PALETTE.cream);
+    text(ctx, SITE_TYPES[type].label, x + 28, ry + 35, SANS(8), PALETTE.road);
+    const theme = SURFACE_THEMES[type] || SURFACE_THEMES.terran;
+    for (let i = 0; i < 4; i += 1) {
+      const key = kindKey(type, i);
+      const name = (SURFACE_FINDS[type] || [])[i] || '';
+      const met = !!(state.kindsMet || {})[key];
+      const filed = !!(state.kindsFiled || {})[key];
+      const cx = cx0 + i * pitch;
+      ctx.fillStyle = met ? 'rgba(1, 85, 144, 0.6)' : 'rgba(1, 85, 144, 0.22)';
+      ctx.fillRect(cx, ry, cw, chh);
+      ctx.strokeStyle = filed ? PALETTE.gold : met ? PALETTE.cyan : 'rgba(46, 143, 232, 0.4)';
+      ctx.lineWidth = filed ? 1.8 : 1.2;
+      ctx.strokeRect(cx + 0.5, ry + 0.5, cw - 1, chh - 1);
+      ctx.save();
+      ctx.globalAlpha = met ? 1 : 0.22;
+      drawFindIcon(ctx, FIND_ICONS[name] || 'lightshard', cx + 30, ry + 22, 18, theme, state.time);
+      ctx.restore();
+      ctx.font = SANS(9);
+      let nm = name.toUpperCase();
+      while (ctx.measureText(nm).width > cw - 66 && nm.length > 4) nm = nm.slice(0, -4) + '…';
+      text(ctx, nm, cx + 56, ry + 19, SANS(9), met ? PALETTE.cream : PALETTE.road);
+      text(ctx, filed ? 'FILED' : met ? 'MET' : 'UNMET', cx + 56, ry + 34, SANS(8), filed ? PALETTE.gold : met ? PALETTE.cyan : PALETTE.road);
+    }
+  });
+  text(ctx, 'A KIND IS MET WHEN ITS FIND IS TAKEN · FILED WHEN ITS CARD IS FILED INTO THE LOG', x + 28, y + h - 24, SANS(9), PALETTE.road);
+  button(ctx, state, 'close-atlas', x + w - 150, y + h - 48, 122, 34, 'CLOSE', { small: true });
 }
 
 // ---- surface mode (v-next) ----------------------------------------------------
@@ -1162,7 +1425,7 @@ export function drawSurface(ctx, state) {
   text(ctx, `SURFACE — ${surf.siteName}`, 14, by + 24, SANS(13), PALETTE.gold);
   text(ctx, surf.veiled ? 'VEILED WORLD — FINDS PAY x2' : `${surf.siteType.toUpperCase()} WORLD`, 14, by + 44, SANS(10), PALETTE.road);
   text(ctx, `OUT ${out} M`, 330, by + 24, SANS(13), PALETTE.cream);
-  text(ctx, `FINDS ${surf.finds.filter((f) => f.taken).length}/${surf.finds.length}`, 330, by + 44, SANS(10), PALETTE.road);
+  text(ctx, `FINDS ${surf.finds.filter((f) => f.taken).length}/${surf.finds.length} · ATLAS ${kindsMet(state)}/32`, 330, by + 44, SANS(10), PALETTE.road);
   text(ctx, `RETURN COST ${rc} FUEL`, 520, by + 24, SANS(15), danger ? PALETTE.red : warn ? PALETTE.gold : PALETTE.cyan);
   text(ctx, danger ? 'POINT OF NO RETURN' : warn ? 'THE WAY BACK IS NOT FREE' : 'THE WAY BACK IS PAID FOR', 520, by + 44, SANS(10), danger ? PALETTE.red : PALETTE.road);
   text(ctx, `FUEL ${Math.floor(state.fuel)}`, 800, by + 24, SANS(13), state.fuel < 15 ? PALETTE.red : PALETTE.cream);
@@ -1212,6 +1475,7 @@ export function drawGame(ctx, state) {
   drawBanner(ctx, state);
   drawShop(ctx, state);
   drawDiscoveryCard(ctx, state);
+  if (state.showAtlas) drawAtlasPanel(ctx, state);
   drawDecision(ctx, state);
   if (state.flash > 0) {
     ctx.fillStyle = `rgba(245, 198, 29, ${state.flash * 0.25})`;

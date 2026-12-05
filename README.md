@@ -40,6 +40,20 @@ what you found.
 - **An end screen that grades you.** Total science, sites landed, artifacts,
   ship condition, the storm's toll, a letter grade, and the route you flew,
   drawn on the sector map.
+- **Hero-scale worlds, a whole-universe vista.** The painted sites fly big —
+  hero planets that dominate the chart — over violet nebula depths, a second
+  starfield, a burning sun limb in the corner, and two giant far-field
+  worlds (a banded giant, a ringed giant) hanging behind the route.
+- **THE RINGS.** The sector is four concentric pay bands around your start:
+  the 4 nearest sites pay ×1, the next 4 ×2, the next 3 ×4, THE CRADLE ×8.
+  The multiplier rides on a scanned site's dock payout and on every surface
+  find (stacking with the VEILED ×2), and the bands and prices are drawn on
+  the chart, the NAVIGATE rail and every site card.
+- **THE ATLAS.** Every surface find is a collectible KIND — 8 families × 4
+  forms, 32 in all, each with its own painted icon. Take a find to meet its
+  kind; file its discovery card to file the kind. The count rides the banner
+  (`ATLAS n/32 MET · m FILED`), the full matrix opens from the NAVIGATE rail
+  or the title screen, and the same matrix closes the end screen.
 
 ## Play
 
@@ -69,7 +83,7 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
 Screenshots are real renders of the game's own code, staged with
 `?shot=cover|title|decision|cradle` from the fixed seed 20261204.
-Headless checks: `?selftest=win|adrift|surface|storm`.
+Headless checks: `?selftest=win|adrift|surface|storm|atlas`.
 
 ## License
 

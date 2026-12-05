@@ -89,13 +89,25 @@ export const SURFACE = {
   findsPerSite: 4,
 };
 
+// HERO SCALE (Cio, 5 Dec): the painted worlds are the frame — big bodies that
+// dominate the chart like the winning frames do, not small markers. Radii are
+// collision/label radii; sprites draw at radius x 2.1, so a garden world is a
+// ~134px painted planet. Slots sit >= ~138px apart centre-to-centre, so the
+// giants crowd each other like a real system without swallowing the labels.
 export const SITE_TYPES = {
-  terran: { label: 'TERRAN WORLD', sprite: 'terran', radius: 34 },
-  ember: { label: 'EMBER WORLD', sprite: 'ember', radius: 32 },
-  ice: { label: 'ICE WORLD', sprite: 'ice', radius: 32 },
-  garden: { label: 'GARDEN WORLD', sprite: 'garden', radius: 36 },
-  relic: { label: 'RELIC STATION', sprite: 'relic', radius: 30 },
-  wreck: { label: 'WRECK', sprite: 'wreck', radius: 28 },
-  cache: { label: 'FUEL CACHE', sprite: 'cache', radius: 28 },
-  cradle: { label: 'FINAL DESTINATION', sprite: 'cradle', radius: 52 },
+  terran: { label: 'TERRAN WORLD', sprite: 'terran', radius: 62 },
+  ember: { label: 'EMBER WORLD', sprite: 'ember', radius: 58 },
+  ice: { label: 'ICE WORLD', sprite: 'ice', radius: 58 },
+  garden: { label: 'GARDEN WORLD', sprite: 'garden', radius: 64 },
+  relic: { label: 'RELIC STATION', sprite: 'relic', radius: 50 },
+  wreck: { label: 'WRECK', sprite: 'wreck', radius: 48 },
+  cache: { label: 'FUEL CACHE', sprite: 'cache', radius: 48 },
+  cradle: { label: 'FINAL DESTINATION', sprite: 'cradle', radius: 78 },
 };
+
+// THE RINGS (Cio, 5 Dec, from the CINDER ATLAS frame): the sector is four
+// concentric pay bands around the Kestrel's starting point. Ring 1: the 4
+// nearest sites pay x1; Ring 2: the next 4 pay x2; Ring 3: the next 3 pay x4;
+// Ring 4: THE CRADLE pays x8. The multiplier rides on the science a scanned
+// site pays at dock AND on every surface find (stacking with the VEILED x2).
+export const RING_MULT = [1, 2, 4, 8];
