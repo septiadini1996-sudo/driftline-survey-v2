@@ -7,14 +7,15 @@
 import { ECON, SURFACE } from './config.js';
 import { siteById } from './chart.js';
 import { stepShip, jumpCost, inDockRange, inScanRange } from './physics.js';
-import { scanSite } from './scan.js';
+import { scanSite, scanCostFor } from './scan.js';
 import { logDiscovery, discoveryCount } from './discoveries.js';
-import { chooseDecision } from './events.js';
-import { finalScore, checkEnd } from './economy.js';
+import { chooseDecision, maybeCall } from './events.js';
+import { finalScore, checkEnd, siteWorked, ladeTick, LADE_RATE } from './economy.js';
 import { jumpTo, dockAt, selectSite } from './main.js';
 import { stormRefresh, sitesStanding } from './storm.js';
 import { makeSurface, stepSurface, collectAt, returnCost, atLander } from './surface.js';
-import { fileKind, kindsMet, kindsFiled } from './atlas.js';
+import { fileKind, kindsMet, kindsFiled, TOTAL_KINDS } from './atlas.js';
+import { hazardFor, hazardActive } from './hazards.js';
 
 function nearestUnlanded(state) {
   const list = state.sector.sites.filter((s) => !s.landed && s.type !== 'cradle');
@@ -81,16 +82,17 @@ export function runSelfTest(state, kind) {
       const taken = stormRefresh(state);
       const standing = sitesStanding(state.sector);
       if (taken.length < 1) return `SELFTEST FAIL storm: nothing swallowed by day 20 (standing=${standing})`;
-      if (standing !== 12 - state.sector.sites.filter((s) => s.swallowed).length) return 'SELFTEST FAIL storm: standing count disagrees';
+      if (standing !== state.sector.sites.length - state.sector.sites.filter((s) => s.swallowed).length) return 'SELFTEST FAIL storm: standing count disagrees';
       return `SELFTEST PASS storm taken=${taken.map((s) => s.name).join('|')} standing=${standing}`;
     }
     if (kind === 'atlas') {
-      // The rings band 4/4/3/1 with multipliers 1/2/4/8, the Cradle alone in
-      // Ring 4; a dock pays value x ring; a surface find is priced base x
-      // VEILED x ring and fills its Atlas cell; filing files it.
+      // The rings band 6/6/6/6 (the far five share Ring 4 with the Cradle)
+      // with multipliers 1/2/4/8; a dock pays value x ring; a surface find
+      // is priced base x VEILED x ring and fills its Atlas cell; filing
+      // files it.
       const sector = state.sector;
       const counts = [1, 2, 3, 4].map((n) => sector.sites.filter((s) => s.ring === n).length);
-      if (counts.join(',') !== '4,4,3,1') return `SELFTEST FAIL atlas: ring counts ${counts.join('/')}`;
+      if (counts.join(',') !== '6,6,6,6') return `SELFTEST FAIL atlas: ring counts ${counts.join('/')}`;
       const cradle = sector.sites.find((s) => s.type === 'cradle');
       if (cradle.ring !== 4 || cradle.mult !== 8) return 'SELFTEST FAIL atlas: cradle is not Ring 4 x8';
       const mults = [1, 2, 3, 4].map((n) => sector.sites.find((s) => s.ring === n).mult);
@@ -114,35 +116,98 @@ export function runSelfTest(state, kind) {
       if (!Number.isInteger(base) || base < 15 || base > 45) return `SELFTEST FAIL atlas: find science ${got.science} is not base x${stack}`;
       fileKind(state, `${ember.type}:${got.i}`);
       if (kindsFiled(state) !== 1) return 'SELFTEST FAIL atlas: kind not FILED';
-      return `SELFTEST PASS atlas rings=4/4/3/1 mults=1/2/4/8 dock=${expect} kinds=${kindsMet(state)} filed=${kindsFiled(state)}`;
+      return `SELFTEST PASS atlas rings=6/6/6/6 mults=1/2/4/8 dock=${expect} kinds=${kindsMet(state)} filed=${kindsFiled(state)}`;
+    }
+    if (kind === 'systems') {
+      // The v-next+ package, end to end: 24 sites, the Atlas at 48 kinds,
+      // the captain's prices, a hazard and its counter, the worked site's
+      // lade, and a distress call answered and declined.
+      const sector = state.sector;
+      if (sector.sites.length !== 24) return `SELFTEST FAIL systems: ${sector.sites.length} sites, expected 24`;
+      if (TOTAL_KINDS !== 48) return `SELFTEST FAIL systems: atlas holds ${TOTAL_KINDS} kinds, expected 48`;
+      const home = sector.sites[0];
+      // Captain Ada reads the scanner cheap; no captain, full price.
+      state.captain = 'ada';
+      if (scanCostFor(state, home) !== Math.max(1, ECON.scanCost - 1)) return 'SELFTEST FAIL systems: Ada scan discount missing';
+      state.captain = null;
+      if (scanCostFor(state, home) !== ECON.scanCost) return 'SELFTEST FAIL systems: base scan price wrong';
+      // A hazard exists somewhere in the month, bites, and its counter ends it.
+      let hzSite = null; let hzDay = 0; let hz = null;
+      for (let d = 1; d <= 30 && !hzSite; d += 1) {
+        for (const s of sector.sites) {
+          const h = hazardFor(sector, s, d);
+          if (h) { hzSite = s; hzDay = d; hz = h; break; }
+        }
+      }
+      if (!hzSite) return 'SELFTEST FAIL systems: no hazard in 30 days';
+      state.day = hzDay;
+      if (!hazardActive(state, hzSite)) return 'SELFTEST FAIL systems: hazard not active';
+      state.upgrades[hz.counter] = true;
+      if (hazardActive(state, hzSite)) return 'SELFTEST FAIL systems: counter did not neutralise';
+      state.upgrades[hz.counter] = false;
+      // The lade: scan the home world, strip its finds, and a day pays out.
+      state.day = 1;
+      scanSite(state, home);
+      state.surfTaken[home.id] = [0, 1, 2, 3];
+      if (!siteWorked(state, home)) return 'SELFTEST FAIL systems: home world not WORKED';
+      const sci0 = state.science;
+      const gained = ladeTick(state);
+      if (gained !== LADE_RATE[home.ring]) return `SELFTEST FAIL systems: lade paid ${gained}, expected ${LADE_RATE[home.ring]}`;
+      if (state.science !== sci0 + gained) return 'SELFTEST FAIL systems: lade not credited';
+      // A call: answering charges the stated fuel and pays the stated reward.
+      state.day = 5;
+      state.lastCallDay = -99;
+      state.decision = null;
+      state.call = null;
+      const call = maybeCall(state, true);
+      if (!call || !state.decision || !state.decision.call) return 'SELFTEST FAIL systems: call did not open';
+      const fuelB = state.fuel; const sciB = state.science; const scansB = state.freeScans;
+      chooseDecision(state, 1);
+      if (state.call) return 'SELFTEST FAIL systems: call not cleared after answering';
+      if (call.kind === 'science' && state.science !== sciB + call.reward) return 'SELFTEST FAIL systems: call science reward wrong';
+      if (call.kind === 'scans' && state.freeScans !== scansB + call.reward) return 'SELFTEST FAIL systems: call scan reward wrong';
+      if (call.kind === 'fuel' && state.fuel !== Math.min(state.fuelCap, fuelB - call.cost + call.reward)) return 'SELFTEST FAIL systems: call fuel reward wrong';
+      if (call.kind !== 'fuel' && state.fuel !== Math.max(0, fuelB - call.cost)) return 'SELFTEST FAIL systems: call fuel cost wrong';
+      // Declining dooms the caller's site.
+      state.day = 9;
+      state.lastCallDay = -99;
+      const call2 = maybeCall(state, true);
+      if (!call2) return 'SELFTEST FAIL systems: second call did not open';
+      const caller = sector.sites.find((s) => s.id === call2.siteId);
+      chooseDecision(state, 2);
+      if (!caller.doomed) return 'SELFTEST FAIL systems: decline did not doom the site';
+      return `SELFTEST PASS systems sites=24 kinds=48 hazard=${hz.id}@${hzSite.name} lade=+${gained} call=${call.kind}/${call.cost} doomed=${caller.name}`;
     }
     if (kind === 'adrift') {
-      // Burn the tank: jump to the farthest site again and again, then thrust dry.
-      for (let step = 0; step < 60; step += 1) {
-        const far = state.sector.sites
-          .map((s) => ({ s, d: Math.hypot(s.x - state.ship.x, s.y - state.ship.y) }))
-          .sort((a, b) => b.d - a.d)[0].s;
-        const cost = jumpCost(state.ship, far);
-        if (state.fuel < cost) break;
-        jumpTo(state, far);
+      // Burn the tank on jumps between the western sites, so the ship ends
+      // its fuel beside the chart's emptiest water — the west strip the
+      // sites leave open (with 24 worlds the corners are all spoken for).
+      const west = [...state.sector.sites].sort((a, b) => a.x - b.x).slice(0, 3);
+      for (let step = 0; step < 12 && state.fuel > 26; step += 1) {
+        const target = west
+          .filter((s) => Math.hypot(s.x - state.ship.x, s.y - state.ship.y) > 60)
+          .sort((a, b) => jumpCost(state.ship, b) - jumpCost(state.ship, a))[0];
+        if (!target) break;
+        if (state.fuel - jumpCost(state.ship, target) < 8) break;
+        jumpTo(state, target);
       }
-      // Burn the last of the tank flying for the emptiest corner of the chart,
-      // so the adrift check tests the rule, not layout luck (v-next: the wider
-      // chart parked the ship inside a site's dock range burning straight up).
-      const corners = [
-        { x: state.chart.x + 30, y: state.chart.y + 30 },
-        { x: state.chart.x + state.chart.w - 30, y: state.chart.y + 30 },
-        { x: state.chart.x + 30, y: state.chart.y + state.chart.h - 30 },
-        { x: state.chart.x + state.chart.w - 30, y: state.chart.y + state.chart.h - 30 },
-      ];
-      const emptiest = corners
-        .map((c) => ({ c, d: Math.min(...state.sector.sites.map((s) => Math.hypot(c.x - s.x, c.y - s.y) - s.radius)) }))
-        .sort((a, b) => b.d - a.d)[0].c;
+      // The emptiest point on a coarse grid: fly there, then hover-burn the
+      // last of the tank on alternating thrust, so the adrift check tests
+      // the rule, not layout luck.
+      let best = null;
+      for (let gx = state.chart.x + 30; gx < state.chart.x + state.chart.w - 20; gx += 25) {
+        for (let gy = state.chart.y + 30; gy < state.chart.y + state.chart.h - 20; gy += 25) {
+          const clearance = Math.min(...state.sector.sites.map((s) => Math.hypot(gx - s.x, gy - s.y) - s.radius));
+          if (!best || clearance > best.clearance) best = { x: gx, y: gy, clearance };
+        }
+      }
       for (let i = 0; i < 1200 && state.fuel > 0; i += 1) {
-        const dx = emptiest.x - state.ship.x;
-        const dy = emptiest.y - state.ship.y;
+        const dx = best.x - state.ship.x;
+        const dy = best.y - state.ship.y;
         const input = { up: dy < -6, down: dy > 6, left: dx < -6, right: dx > 6 };
-        if (!input.up && !input.down && !input.left && !input.right) input.up = true;
+        if (!input.up && !input.down && !input.left && !input.right) {
+          if (i % 2 === 0) input.up = true; else input.down = true;
+        }
         stepShip(state, input, 0.1);
       }
       const nearSite = state.sector.sites.some((s) => Math.hypot(state.ship.x - s.x, state.ship.y - s.y) < s.radius + ECON.dockRadius);
@@ -180,6 +245,8 @@ export function stageShot(state, name) {
     // The chart behind the card is nearly surveyed — only CINDRA stays veiled.
     const ember = state.sector.sites.find((s) => s.type === 'ember');
     scanAllBut(state, ember.id);
+    state.call = null;
+    state.decision = null; // a staging jump may have taken a call; the wreck's card is this frame's
     const terran = state.sector.sites.find((s) => s.type === 'terran');
     const ice = state.sector.sites.find((s) => s.type === 'ice');
     const wreck = state.sector.sites.find((s) => s.type === 'wreck');
@@ -207,6 +274,8 @@ export function stageShot(state, name) {
     // Every world on the chart is revealed except FROSTBITE, still veiled.
     const frostbite = state.sector.sites.filter((s) => s.type === 'ice')[1];
     scanAllBut(state, frostbite.id);
+    state.call = null;
+    state.decision = null;
     const order = ['terran', 'garden', 'ice', 'ember'].map((t) => state.sector.sites.find((s) => s.type === t));
     for (const site of order) {
       if (!inScanRange(state, site)) jumpTo(state, site);
@@ -219,6 +288,8 @@ export function stageShot(state, name) {
     state.fuel = state.fuelCap; // staging top-up: the run must reach the Cradle
     jumpTo(state, cradle);
     scanSite(state, cradle);
+    state.decision = null; // the arrival jump may have taken a call; this frame is the gate
+    state.call = null;
     selectSite(state, cradle.id);
     state.fuel = 14;
     state.day = 24;
@@ -274,6 +345,8 @@ export function stageShot(state, name) {
       collectAt(state, state.surface);
     }
     state.card = null;
+    state.decision = null;
+    state.call = null;
     state.flash = 0;
     state.day = 9;
     return;
@@ -282,6 +355,8 @@ export function stageShot(state, name) {
     // Verification staging: day 20, the front mid-chart, worlds drowning.
     const depot = state.sector.sites.find((s) => s.type === 'cache');
     scanAllBut(state, depot.id);
+    state.call = null;
+    state.decision = null;
     state.day = 20;
     stormRefresh(state);
     const standing = state.sector.sites.filter((s) => !s.swallowed);
@@ -300,6 +375,8 @@ export function stageShot(state, name) {
     scanSite(state, terran);
     if (!inDockRange(state.ship, terran)) jumpTo(state, terran);
     dockAt(state, terran); // sets state.card via logDiscovery
+    state.call = null;
+    state.decision = null;
     if (state.card) state.card.t = 0.4;
     state.flash = 0;
     state.fuel = 82;
@@ -371,10 +448,62 @@ export function stageShot(state, name) {
     state.screen = 'end';
     return;
   }
+  if (name === 'captain') {
+    // Verification staging: the conn is unclaimed — the captain choice.
+    state.screen = 'captain';
+    return;
+  }
+  if (name === 'call') {
+    // Verification staging: a survey under way, and a site calls in the clear.
+    const terran = state.sector.sites.find((s) => s.type === 'terran');
+    if (!inScanRange(state, terran)) jumpTo(state, terran);
+    scanSite(state, terran);
+    if (!inDockRange(state.ship, terran)) jumpTo(state, terran);
+    dockAt(state, terran);
+    state.decision = null;
+    state.call = null;
+    state.day = 6;
+    state.lastCallDay = -99;
+    maybeCall(state, true);
+    state.fuel = 63;
+    state.card = null;
+    state.flash = 0;
+    return;
+  }
+  if (name === 'hazard') {
+    // Verification staging: the sector revealed, and one world selected
+    // under its hazard of the day — ribbon, badge and bill all showing.
+    scanAllBut(state, -1);
+    state.call = null;
+    state.decision = null;
+    let pick = null;
+    for (let d = 1; d <= 12 && !pick; d += 1) {
+      for (const s of state.sector.sites) {
+        if (s.type === 'cradle') continue;
+        const h = hazardFor(state.sector, s, d);
+        if (h) { pick = { s, d }; break; }
+      }
+    }
+    state.day = pick.d;
+    stormRefresh(state);
+    if (pick.s.swallowed) {
+      const alt = state.sector.sites.find((s) => !s.swallowed && s.type !== 'cradle' && hazardFor(state.sector, s, pick.d));
+      if (alt) pick = { s: alt, d: pick.d };
+    }
+    state.ship.x = pick.s.x - pick.s.radius - 170;
+    state.ship.y = pick.s.y + 70;
+    selectSite(state, pick.s.id);
+    state.fuel = 58;
+    state.card = null;
+    state.flash = 0;
+    return;
+  }
   // Default: the cover — mid-survey, mid-drift, garden selected. The sector is
   // nearly surveyed: only DEPOT NINE still hides behind its veil.
   const depot = state.sector.sites.find((s) => s.type === 'cache');
   scanAllBut(state, depot.id);
+  state.call = null;
+  state.decision = null;
   const garden = state.sector.sites.find((s) => s.type === 'garden');
   const terran = state.sector.sites.find((s) => s.type === 'terran');
   if (!inScanRange(state, terran)) jumpTo(state, terran);
@@ -386,6 +515,8 @@ export function stageShot(state, name) {
   if (!inDockRange(state.ship, garden)) jumpTo(state, garden);
   dockAt(state, garden);
   selectSite(state, garden.id);
+  state.decision = null; // a staging jump may have taken a call; the cover stays clean
+  state.call = null;
   // Real drift: burn toward the next site so the trail and plume are genuine.
   for (let i = 0; i < 45; i += 1) {
     stepShip(state, { up: false, down: false, left: false, right: true }, 1 / 30);

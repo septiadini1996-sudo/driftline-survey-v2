@@ -15,7 +15,10 @@ export function frontXAt(sector, day, y) {
 
 /** Has the front passed this site by the given day? */
 export function siteSwallowed(sector, site, day) {
-  return site.x < frontXAt(sector, day, site.y);
+  // A DOOMED site — one whose distress call went unanswered — is read by
+  // the storm early: the front effectively stands 90px closer to it.
+  const reach = site.doomed ? 90 : 0;
+  return site.x < frontXAt(sector, day, site.y) + reach;
 }
 
 /**

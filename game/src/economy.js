@@ -1,7 +1,7 @@
 // DRIFTLINE — economy.js
 // Fuel, science, days and the ledger. The upgrade shop, the win/lose checks and the
 // final score live here — the numbers the judge reads in every frame.
-import { ECON, UPGRADES } from './config.js';
+import { ECON, UPGRADES, SURFACE } from './config.js';
 import { discoveryCount } from './discoveries.js';
 
 /** Buy an upgrade with science. Returns {ok, reason}. */
@@ -16,6 +16,54 @@ export function buyUpgrade(state, id) {
   up.apply(state);
   state.message = `UPGRADE — ${up.name} INSTALLED. ${up.desc}.`;
   return { ok: true };
+}
+
+// ---- WORKED SITES & THE LADE (v-next+) ---------------------------------------
+// A site whose survey is TUNTAS — scanned from orbit and stripped of every
+// surface find — becomes WORKED: it seeps science into the hold each day,
+// scaled by its ring, until its lade runs dry at the cap. The storm stops
+// the seep when it takes the site. (After the CINDER ATLAS frame's lades,
+// in our own numbers.)
+export const LADE_RATE = [0, 2, 4, 7, 12]; // science per day, by ring 1..4
+export const LADE_CAP = 60; // total science one worked site will ever seep
+
+/** Is this site's survey complete — scanned, and every find taken? */
+export function siteWorked(state, site) {
+  if (!site || !site.scanned) return false;
+  return ((state.surfTaken || {})[site.id] || []).length >= SURFACE.findsPerSite;
+}
+
+/** What a site seeps per day right now (0 when unworked, capped or taken). */
+export function ladeRateFor(state, site) {
+  if (!siteWorked(state, site) || site.swallowed) return 0;
+  if (((state.ladePaid || {})[site.id] || 0) >= LADE_CAP) return 0;
+  return LADE_RATE[site.ring || 1];
+}
+
+/** The whole sector's seep, per day — the number the frame carries. */
+export function ladePerDay(state) {
+  return state.sector.sites.reduce((sum, s) => sum + ladeRateFor(state, s), 0);
+}
+
+/** Credit one day of seep. Called on every day advance; returns what landed. */
+export function ladeTick(state) {
+  let gained = 0;
+  state.ladePaid = state.ladePaid || {};
+  for (const site of state.sector.sites) {
+    const rate = ladeRateFor(state, site);
+    if (!rate) continue;
+    const pay = Math.min(rate, LADE_CAP - (state.ladePaid[site.id] || 0));
+    if (pay > 0) {
+      state.ladePaid[site.id] = (state.ladePaid[site.id] || 0) + pay;
+      gained += pay;
+    }
+  }
+  if (gained > 0) {
+    state.science += gained;
+    state.log.push(`DAY ${state.day} — Worked sites seep +${gained} SCIENCE into the hold`);
+  }
+  state.ladePerDay = ladePerDay(state);
+  return gained;
 }
 
 /** Final score: science + leftover fuel x2 + discoveries x50. */

@@ -65,16 +65,20 @@ export const UPGRADES = [
   { id: 'hold', name: 'HOLD', desc: 'DISCOVERIES COUNT x2', cost: 80, apply: (s) => { s.holdDouble = true; } },
 ];
 
+// THE CREW — and the CAPTAIN choice (v-next+, from the CINDER ATLAS frame's
+// captains): a new survey flies under one of the three, and the captain's
+// bonus rides the whole run — Ada reads the scanner cheap, Ilya plots the
+// thrifty jump, Tomas prices every find higher. The names never change.
 export const CREW = [
-  { role: 'PILOT', name: 'ADA VOSS', status: 'AT THE HELM' },
-  { role: 'SURVEYOR', name: 'ILYA REN', status: 'CHARTING' },
-  { role: 'ENGINEER', name: 'TOMAS REY', status: 'TANK NOMINAL' },
+  { id: 'ada', role: 'PILOT', name: 'ADA VOSS', status: 'AT THE HELM', bonus: 'SCANS COST 1 FUEL LESS', bonusShort: 'SCANS −1 FUEL' },
+  { id: 'ilya', role: 'SURVEYOR', name: 'ILYA REN', status: 'CHARTING', bonus: 'JUMPS COST 20% LESS FUEL', bonusShort: 'JUMPS −20% FUEL' },
+  { id: 'tomas', role: 'ENGINEER', name: 'TOMAS REY', status: 'TANK NOMINAL', bonus: 'SURFACE FINDS PAY +25%', bonusShort: 'FINDS +25%' },
 ];
 
 export const BANNER = {
   headline: 'FUEL DRAWS THE MAP — EVERY JUMP SPENDS A STAR',
   chain1: 'FUEL ▸ THRUST ▸ DISTANCE · SCAN ▸ SITES ▸ ROUTES · LAND ▸ FINDS ▸ SCIENCE',
-  chain2: 'STORM ▸ SITES SWALLOWED ▸ ROUTE SHRINKS · EMPTY TANK ▸ ADRIFT ▸ SURVEY LOST',
+  chain2: 'STORM ▸ SITES SWALLOWED · HAZARDS ▸ LENS·SAIL·TANK·HOLD · WORKED PAYS DAILY · A CALL IGNORED HURRIES THE STORM',
 };
 
 // The Kestrel's drawn width on the chart (v1: 110; v-next: +30% per Cio).
@@ -118,8 +122,9 @@ export const SITE_TYPES = {
 };
 
 // THE RINGS (Cio, 5 Dec, from the CINDER ATLAS frame): the sector is four
-// concentric pay bands around the Kestrel's starting point. Ring 1: the 4
-// nearest sites pay x1; Ring 2: the next 4 pay x2; Ring 3: the next 3 pay x4;
-// Ring 4: THE CRADLE pays x8. The multiplier rides on the science a scanned
-// site pays at dock AND on every surface find (stacking with the VEILED x2).
+// concentric pay bands around the Kestrel's starting point. Ring 1: the 6
+// nearest sites pay x1; Ring 2: the next 6 pay x2; Ring 3: the next 6 pay
+// x4; Ring 4: the far 5 and THE CRADLE pay x8. The multiplier rides on the
+// science a scanned site pays at dock AND on every surface find (stacking
+// with the VEILED x2) AND on what a worked site seeps each day.
 export const RING_MULT = [1, 2, 4, 8];

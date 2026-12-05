@@ -6,20 +6,24 @@
 // finds pay double — the veil only ever lifts for a crew that lands.
 import { SURFACE } from './config.js';
 import { makeRng } from './random.js';
+import { hazardActive } from './hazards.js';
 
 // What the ground holds, per world type: names and science for the rover's finds.
+// Six forms per family (v-next+ — the Atlas grew to 48 kinds); a landing
+// uncovers four of the six, drawn by the seed, so two surveys of the same
+// world do not walk the same ground.
 export const SURFACE_FINDS = {
-  terran: ['Glass Coral Shard', 'Tide-Pool Lens', 'Reef Song Conch', 'Sunken Survey Bell'],
-  ember: ['Obsidian Psalm', 'Cooling Vent Pearl', 'Basalt Choir Stone', 'Emberglass Flower'],
-  ice: ['Choir Ice Core', 'Frozen Bell', 'Singer’s Breath Crystal', 'Deep Note Shard'],
-  garden: ['Sail-Leaf Cutting', 'Birdsong Seed Vault', 'Root Chart Fragment', 'Pollen Lantern'],
-  relic: ['Cartographer’s Compass', 'Sealed Star Atlas', 'Ghost Transponder', 'First Chart Plate'],
-  wreck: ['Black Box Petal', 'Crew Relic Casket', 'Manifest Key', 'Signal Mirror'],
-  cache: ['Reserve Cell', 'Sealed Fuel Heart', 'Cold-Store Ampoule', 'Pantry Reserve Drum'],
-  cradle: ['Cradle Seed', 'First Light Shard', 'Hearth Compass', 'Answering Stone'],
+  terran: ['Glass Coral Shard', 'Tide-Pool Lens', 'Reef Song Conch', 'Sunken Survey Bell', 'Harbour Anchor', 'Stormglass Orb'],
+  ember: ['Obsidian Psalm', 'Cooling Vent Pearl', 'Basalt Choir Stone', 'Emberglass Flower', 'Magma Heartstone', 'Ashen Lyre'],
+  ice: ['Choir Ice Core', 'Frozen Bell', 'Singer’s Breath Crystal', 'Deep Note Shard', 'Aurora Prism', 'Frost Antler'],
+  garden: ['Sail-Leaf Cutting', 'Birdsong Seed Vault', 'Root Chart Fragment', 'Pollen Lantern', 'Amber Dewdrop', 'Sunpetal Crown'],
+  relic: ['Cartographer’s Compass', 'Sealed Star Atlas', 'Ghost Transponder', 'First Chart Plate', 'Brass Astrolabe', 'Sealed Orders'],
+  wreck: ['Black Box Petal', 'Crew Relic Casket', 'Manifest Key', 'Signal Mirror', 'Officer’s Sabre', 'Drowned Ring'],
+  cache: ['Reserve Cell', 'Sealed Fuel Heart', 'Cold-Store Ampoule', 'Pantry Reserve Drum', 'Emergency Beacon', 'Ignition Coil'],
+  cradle: ['Cradle Seed', 'First Light Shard', 'Hearth Compass', 'Answering Stone', 'Pilgrim’s Staff', 'Dawn Herald'],
 };
 
-export const FIND_RARITY = ['COMMON', 'RARE', 'RARE', 'EPIC'];
+export const FIND_RARITY = ['COMMON', 'RARE', 'RARE', 'EPIC', 'EPIC', 'LEGENDARY'];
 
 // Every find has its OWN icon — a silhouette you can tell apart in a still
 // frame (Cio, 5 Dec): a conch is not a re-tinted crystal. The kind is fixed
@@ -57,6 +61,22 @@ export const FIND_ICONS = {
   'First Light Shard': 'lightshard',
   'Hearth Compass': 'hearth',
   'Answering Stone': 'answeringstone',
+  'Harbour Anchor': 'anchor',
+  'Stormglass Orb': 'orb',
+  'Magma Heartstone': 'heartstone',
+  'Ashen Lyre': 'lyre',
+  'Aurora Prism': 'prism',
+  'Frost Antler': 'antler',
+  'Amber Dewdrop': 'dewdrop',
+  'Sunpetal Crown': 'crown',
+  'Brass Astrolabe': 'astrolabe',
+  'Sealed Orders': 'scroll',
+  'Officer’s Sabre': 'sabre',
+  'Drowned Ring': 'ring',
+  'Emergency Beacon': 'beacon',
+  'Ignition Coil': 'coil',
+  'Pilgrim’s Staff': 'staff',
+  'Dawn Herald': 'dawnbell',
 };
 
 // The surface's own colours per world type: the terrain band the rover
@@ -83,21 +103,28 @@ export function makeSurface(state, site) {
   const rng = makeRng(state.seed * 131 + site.id * 977 + 7);
   const veiled = !site.scanned;
   const names = SURFACE_FINDS[site.type] || SURFACE_FINDS.terran;
-  const finds = names.map((name, i) => ({
-    i,
-    name,
-    x: 480 + i * 430 + rng.range(-70, 70),
+  // Four of the family's six forms lie on this ground, drawn by the seed;
+  // a find's form index is its Atlas cell, whichever four the draw picked.
+  const forms = rng.shuffle([0, 1, 2, 3, 4, 5]).slice(0, SURFACE.findsPerSite);
+  const finds = forms.map((fi, k) => ({
+    i: fi,
+    name: names[fi],
+    x: 480 + k * 430 + rng.range(-70, 70),
     // The price of a find stacks, in the open: base 15-45, x2 on a VEILED
     // world, x the site's ring multiplier (Ring 4 ground pays x8).
     science: rng.int(15, 45) * (veiled ? SURFACE.veiledBonus : 1) * (site.mult || 1),
-    rarity: FIND_RARITY[i],
-    taken: !!((state.surfTaken || {})[site.id] || []).includes(i),
+    rarity: FIND_RARITY[fi],
+    taken: !!((state.surfTaken || {})[site.id] || []).includes(fi),
   }));
+  // A HUSK FIELD over this world (hazards.js) halves what the ground pays
+  // until the crew owns the HOLD. Read here, once, at the drop.
+  const hz = hazardActive(state, site);
   return {
     siteId: site.id,
     siteName: site.name,
     siteType: site.type,
     veiled,
+    husked: !!(hz && hz.id === 'husk'),
     seedPhase: rng.range(0, Math.PI * 2),
     rover: { x: 130, vx: 0, dir: 1 },
     landerX: 130,
@@ -150,7 +177,13 @@ export function collectAt(state, surf) {
   for (const f of surf.finds) {
     if (!f.taken && Math.abs(surf.rover.x - f.x) < 34) {
       f.taken = true;
-      state.science += f.science;
+      // The paid price, modifiers in the open: a HUSK FIELD halves the
+      // ground's price; Captain Tomas Rey prices every find a quarter higher.
+      let pay = f.science;
+      if (surf.husked) pay = Math.floor(pay / 2);
+      if (state.captain === 'tomas') pay += Math.round(f.science * 0.25);
+      f.paid = pay;
+      state.science += pay;
       state.artifacts = (state.artifacts || 0) + 1;
       // The Atlas takes note: this kind (family x form) has been MET.
       state.kindsMet = state.kindsMet || {};
@@ -158,7 +191,7 @@ export function collectAt(state, surf) {
       state.surfTaken = state.surfTaken || {};
       state.surfTaken[surf.siteId] = state.surfTaken[surf.siteId] || [];
       state.surfTaken[surf.siteId].push(f.i);
-      state.log.push(`DAY ${state.day} — Surface of ${surf.siteName}: ${f.name} (+${f.science} SCIENCE)`);
+      state.log.push(`DAY ${state.day} — Surface of ${surf.siteName}: ${f.name} (+${pay} SCIENCE)`);
       return f;
     }
   }

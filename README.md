@@ -9,7 +9,7 @@ the sector, and a rover that lands. The counted v1 entry lives in its own
 repository and is untouched.
 
 You command the survey ship *Kestrel* across a hand-painted nebula sector of
-12 sites. Fuel is the only map: every jump spends fuel you cannot manufacture,
+24 sites. Fuel is the only map: every jump spends fuel you cannot manufacture,
 only find. Scan a site to learn what it holds, land to take it, and let each
 discovery rewrite the route. Reach THE CRADLE at the sector's far edge and log
 5 discoveries before the tank runs dry — or drift home short and be scored on
@@ -46,15 +46,35 @@ what you found.
   starfield, a burning sun limb in the corner, and two giant far-field
   worlds (a banded giant, a ringed giant) hanging behind the route.
 - **THE RINGS.** The sector is four concentric pay bands around your start:
-  the 4 nearest sites pay ×1, the next 4 ×2, the next 3 ×4, THE CRADLE ×8.
-  The multiplier rides on a scanned site's dock payout and on every surface
-  find (stacking with the VEILED ×2), and the bands and prices are drawn on
-  the chart, the NAVIGATE rail and every site card.
-- **THE ATLAS.** Every surface find is a collectible KIND — 8 families × 4
-  forms, 32 in all, each with its own painted icon. Take a find to meet its
-  kind; file its discovery card to file the kind. The count rides the banner
-  (`ATLAS n/32 MET · m FILED`), the full matrix opens from the NAVIGATE rail
+  the 6 nearest sites pay ×1, the next 6 ×2, the next 6 ×4, and the far 5
+  share ×8 with THE CRADLE. The multiplier rides on a scanned site's dock
+  payout and on every surface find (stacking with the VEILED ×2), and the
+  bands and prices are drawn on the chart, the NAVIGATE rail and every
+  site card.
+- **THE ATLAS.** Every surface find is a collectible KIND — 8 families × 6
+  forms, 48 in all, each with its own painted icon; a landing uncovers four
+  of its world's six forms. Take a find to meet its kind; file its
+  discovery card to file the kind. The count rides the banner
+  (`ATLAS n/48 MET · m FILED`), the full matrix opens from the NAVIGATE rail
   or the title screen, and the same matrix closes the end screen.
+- **LOCAL HAZARDS, ANSWERED.** Every world carries a hazard of the day —
+  SOLAR GLARE, ASH DRIFT, RIME MASS, HUSK FIELD, at grade I–III — and each
+  is answered by an upgrade: LENS, SAIL, TANK, HOLD. Unanswered, it bills
+  you in the open: dearer scans, dearer jumps, dearer landings, halved
+  finds. The hazard, its grade and its counter ride the site's badge, its
+  card, its callout and the banner chain.
+- **WORKED SITES PAY A LADE.** A world scanned and stripped of every find
+  is WORKED: it seeps science into the hold every day, scaled by its ring
+  (2/4/7/12 a day, 60 in all), until its lade runs dry or the storm takes
+  it. The sector's seep rides the storm box as `LADE +n/DAY`.
+- **THE CALLS.** A site may call in the clear. Answering burns the fuel the
+  run there would take — the fuel you get home on — and pays a cache of
+  science, fuel or free scans. Let it ring, and the storm hurries for that
+  site and takes it sooner.
+- **A CAPTAIN, CHOSEN.** A new survey flies under one of the crew: Ada Voss
+  (scans cost 1 fuel less), Ilya Ren (jumps cost 20% less), or Tomas Rey
+  (surface finds pay +25%). The bonus rides the whole run and is marked
+  with a star in CREW & CARGO.
 - **A glass instrument frame.** The survey flies inside deep-blue glass
   panels with cyan edges and gold for selection and action: a top bar with
   the ship's numbers (science, fuel, day, score, the Atlas count, the wind),
@@ -90,7 +110,7 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
 Screenshots are real renders of the game's own code, staged with
 `?shot=cover|title|decision|cradle` from the fixed seed 20261204.
-Headless checks: `?selftest=win|adrift|surface|storm|atlas`.
+Headless checks: `?selftest=win|adrift|surface|storm|atlas|systems`.
 
 ## License
 

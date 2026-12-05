@@ -1,6 +1,6 @@
 // DRIFTLINE — atlas.js
 // THE ATLAS: the collection matrix over every surface find in the sector.
-// The 32 surface finds are 8 families (one per world type) x 4 forms — a
+// The 48 surface finds are 8 families (one per world type) x 6 forms — a
 // kind is one cell of that grid. A kind is MET when its find is taken off
 // the ground; it is FILED when its discovery card is filed into the log
 // (clicked away, or filed by the crew when the card's time runs out). The
@@ -20,12 +20,12 @@ export const FAMILY_CODE = {
   relic: 'REL', wreck: 'WRE', cache: 'CAC', cradle: 'CRA',
 };
 
-export const FORM_LABEL = ['FORM I', 'FORM II', 'FORM III', 'FORM IV'];
-export const FORM_SHORT = ['I', 'II', 'III', 'IV'];
+export const FORM_LABEL = ['FORM I', 'FORM II', 'FORM III', 'FORM IV', 'FORM V', 'FORM VI'];
+export const FORM_SHORT = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 
-export const TOTAL_KINDS = 32;
+export const TOTAL_KINDS = 48;
 
-/** The matrix key for one kind: a family (site type) and a form index 0..3. */
+/** The matrix key for one kind: a family (site type) and a form index 0..5. */
 export function kindKey(type, i) { return `${type}:${i}`; }
 
 /** The find name a matrix cell holds. */

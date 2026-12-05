@@ -1,17 +1,18 @@
 // DRIFTLINE — main.js
 // The loop and the state machine: title, survey, end. All player actions —
 // thrust, scan, jump, dock, upgrade, decide — live here, on top of the modules.
-import { VIEW, CHART, ECON, SURFACE } from './config.js';
+import { VIEW, CHART, ECON, SURFACE, CREW } from './config.js';
 import { makeRng } from './random.js';
 import { generateSector, nextWindDay, siteById } from './chart.js';
-import { stepShip, jumpCost, inDockRange } from './physics.js';
+import { stepShip, inDockRange } from './physics.js';
 import { scanSite, scanCheck } from './scan.js';
 import { logDiscovery, discoveryCount } from './discoveries.js';
-import { openDecision, chooseDecision } from './events.js';
-import { buyUpgrade, finalScore } from './economy.js';
+import { openDecision, chooseDecision, maybeCall } from './events.js';
+import { buyUpgrade, finalScore, ladeTick } from './economy.js';
+import { jumpCostFor, landCostFor } from './hazards.js';
 import { loadSprites } from './sprites.js';
 import { drawGame, beginUi } from './render.js';
-import { drawTitle, drawEnd, saveRecord } from './menu.js';
+import { drawTitle, drawEnd, drawCaptain, saveRecord } from './menu.js';
 import { stageShot, runSelfTest } from './shots.js';
 import { stormRefresh, stormLevel } from './storm.js';
 import { makeSurface, stepSurface, collectAt, atLander } from './surface.js';
@@ -53,6 +54,13 @@ export function newState(seed = DEFAULT_SEED) {
     kindsMet: {},
     kindsFiled: {},
     showAtlas: false,
+    // v-next+ systems: the captain (chosen before the survey flies), the
+    // lade bookkeeping for worked sites, and the distress-call state.
+    captain: null,
+    ladePaid: {},
+    ladePerDay: 0,
+    lastCallDay: -99,
+    call: null,
     touchDrive: 0,
     stormSoundT: 0,
     log: [`DAY 1 — The Kestrel leaves the gate. The sector is uncharted.`],
@@ -125,12 +133,13 @@ export function selectSite(state, id) {
 
 export function jumpTo(state, site) {
   if (!site) return { ok: false, reason: 'NO SITE SELECTED' };
-  const cost = jumpCost(state.ship, site);
+  const cost = jumpCostFor(state, state.ship, site);
   if (state.fuel < cost) return { ok: false, reason: `NEED ${cost} FUEL TO JUMP` };
   state.fuel -= cost;
   state.day += 1;
   nextWindDay(state.sector, state.rng);
   stormRefresh(state);
+  const seep = ladeTick(state);
   state.ship.x = site.x - site.radius - 30;
   state.ship.y = site.y;
   state.ship.vx = 0;
@@ -138,7 +147,9 @@ export function jumpTo(state, site) {
   state.ship.angle = 0;
   state.trail = [];
   state.selected = site.id;
-  state.message = `JUMP COMPLETE — ${site.name}. Day ${state.day}. The wind has turned.`;
+  state.message = `JUMP COMPLETE — ${site.name}. Day ${state.day}. The wind has turned.`
+    + (seep > 0 ? ` WORKED SITES SEEP +${seep} SCIENCE.` : '');
+  maybeCall(state);
   beep(state, 520, 0.12, 'triangle');
   saveGame(state);
   return { ok: true };
@@ -189,6 +200,8 @@ export function saveGame(state) {
       landed: state.sector.sites.map((s) => s.landed),
       discovered: state.sector.sites.map((s) => !!s.discovered),
       swallowed: state.sector.sites.map((s) => !!s.swallowed),
+      doomed: state.sector.sites.map((s) => !!s.doomed),
+      captain: state.captain, ladePaid: state.ladePaid, lastCallDay: state.lastCallDay,
       surfTaken: state.surfTaken, artifacts: state.artifacts,
       kindsMet: state.kindsMet, kindsFiled: state.kindsFiled,
       wind: state.sector.wind, windDay: state.sector.windDay,
@@ -212,7 +225,11 @@ export function loadGame() {
     state.sector.sites.forEach((s, i) => {
       s.scanned = d.scanned[i]; s.landed = d.landed[i]; s.discovered = d.discovered[i];
       s.swallowed = !!(d.swallowed || [])[i];
+      s.doomed = !!((d.doomed || [])[i]);
     });
+    state.captain = d.captain || null;
+    state.ladePaid = d.ladePaid || {};
+    state.lastCallDay = d.lastCallDay ?? -99;
     state.surfTaken = d.surfTaken || {};
     state.artifacts = d.artifacts || 0;
     state.kindsMet = d.kindsMet || {};
@@ -275,7 +292,7 @@ function tryJump() {
   const site = siteById(state.sector, state.selected);
   if (!site) { state.message = 'NO SITE SELECTED'; return; }
   if (site.swallowed) { state.message = `THE STORM TOOK ${site.name}. THAT ROUTE IS GONE.`; return; }
-  const cost = jumpCost(state.ship, site);
+  const cost = jumpCostFor(state, state.ship, site);
   if (state.fuel < cost) { state.message = `NEED ${cost} FUEL TO JUMP`; return; }
   state.fuel -= cost;
   const toX = site.x - site.radius - 30;
@@ -294,6 +311,7 @@ function arriveJump(site) {
   state.day += 1;
   nextWindDay(state.sector, state.rng);
   const taken = stormRefresh(state);
+  const seep = ladeTick(state);
   state.ship.x = site.x - site.radius - 30;
   state.ship.y = site.y;
   state.ship.vx = 0;
@@ -302,7 +320,9 @@ function arriveJump(site) {
   state.trail = [];
   state.selected = site.id;
   state.message = `JUMP COMPLETE — ${site.name}. Day ${state.day}. The wind has turned.`
-    + (taken.length ? ` THE STORM TOOK ${taken.join(', ')}.` : '');
+    + (taken.length ? ` THE STORM TOOK ${taken.map((s) => s.name).join(', ')}.` : '')
+    + (seep > 0 ? ` WORKED SITES SEEP +${seep} SCIENCE.` : '');
+  maybeCall(state);
   beep(state, 520, 0.12, 'triangle');
   saveGame(state);
 }
@@ -322,11 +342,12 @@ function tryLand() {
     state.message = 'DOCK AT A SITE FIRST — THEN LAND.';
     return;
   }
-  if (state.fuel < SURFACE.landCost + 4) {
-    state.message = `LANDING NEEDS ${SURFACE.landCost} FUEL PLUS A MARGIN HOME.`;
+  const cost = landCostFor(state, site);
+  if (state.fuel < cost + 4) {
+    state.message = `LANDING NEEDS ${cost} FUEL PLUS A MARGIN HOME.`;
     return;
   }
-  state.fuel -= SURFACE.landCost;
+  state.fuel -= cost;
   state.surface = makeSurface(state, site);
   state.message = `DOWN AT ${site.name}. THE ROVER IS OUT — DRIVE WITH A / D OR THE PADS.`;
   beep(state, 330, 0.14, 'triangle');
@@ -409,7 +430,18 @@ function handleAction(hit) {
   if (id === 'decision') { chooseDecision(state, data.choice); beep(state, 880, 0.1); return; }
   if (id === 'sound') { state.sound = !state.sound; return; }
   if (id === 'menu') { state.screen = 'title'; return; }
-  if (id === 'new') { state = newState(state.seed); window.__driftline = state; state.screen = 'play'; return; }
+  if (id === 'captain') {
+    // The conn changes hands: the chosen captain's bonus rides the run.
+    const c = CREW.find((x) => x.id === data.captainId);
+    state.captain = data.captainId;
+    state.screen = 'play';
+    state.log.push(`DAY 1 — Captain ${c ? c.name : data.captainId} takes the conn. ${c ? c.bonus : ''}.`);
+    state.message = c ? `CAPTAIN ${c.name} — ${c.bonus}. The sector is uncharted.` : 'The sector is uncharted.';
+    beep(state, 740, 0.12, 'triangle');
+    saveGame(state);
+    return;
+  }
+  if (id === 'new') { state = newState(state.seed); window.__driftline = state; state.screen = 'captain'; return; }
   if (id === 'continue') {
     const saved = loadGame();
     if (saved) { state = saved; window.__driftline = state; state.screen = 'play'; }
@@ -421,7 +453,7 @@ function handleAction(hit) {
   if (id === 'records') { state.showRecords = true; return; }
   if (id === 'close-records') { state.showRecords = false; return; }
   if (id === 'seed') { state.seed = 100000 + Math.floor(Math.random() * 899999); return; }
-  if (id === 'again') { state = newState(state.seed); window.__driftline = state; state.screen = 'play'; return; }
+  if (id === 'again') { state = newState(state.seed); window.__driftline = state; state.screen = 'captain'; return; }
 }
 
 let last = performance.now();
@@ -440,12 +472,13 @@ function frame(now) {
       stepSurface(state, state.surface, input, dt);
       const got = collectAt(state, state.surface);
       if (got) {
+        const paid = got.paid ?? got.science;
         state.card = {
           entry: {
             name: got.name,
             text: `Recovered on the surface of ${state.surface.siteName}. No orbit scan ever saw it.`,
             site: state.surface.siteName, day: state.day, rarity: got.rarity,
-            effect: `+${got.science} SCIENCE`, science: got.science, sprite: state.surface.siteType,
+            effect: `+${paid} SCIENCE`, science: paid, sprite: state.surface.siteType,
             // The card names its Atlas cell: family and form (the matrix).
             kind: `${state.surface.siteType}:${got.i}`,
             kindLabel: `${FAMILY_LABEL[state.surface.siteType] || state.surface.siteType} · FORM ${FORM_SHORT[got.i] || got.i + 1}`,
@@ -453,7 +486,7 @@ function frame(now) {
           t: 0,
         };
         state.flash = 0.7;
-        state.message = `FOUND — ${got.name}. +${got.science} SCIENCE.`;
+        state.message = `FOUND — ${got.name}. +${paid} SCIENCE.`;
         beep(state, 990, 0.12);
         saveGame(state);
       }
@@ -520,6 +553,7 @@ function frame(now) {
   }
   beginUi(state);
   if (state.screen === 'title') drawTitle(ctx, state);
+  else if (state.screen === 'captain') drawCaptain(ctx, state);
   else if (state.screen === 'end') drawEnd(ctx, state);
   else drawGame(ctx, state);
   requestAnimationFrame(frame);

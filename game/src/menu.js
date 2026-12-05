@@ -1,7 +1,7 @@
 // DRIFTLINE — menu.js
 // The main menu (never skipped) and the end-of-survey screen: the commercial shell
 // around the game — title, records, how to fly, and the full survey ledger.
-import { VIEW, CHART, PALETTE, ECON, BANNER } from './config.js';
+import { VIEW, CHART, PALETTE, ECON, BANNER, CREW } from './config.js';
 import { drawSprite, sprite } from './sprites.js';
 import { discoveryCount } from './discoveries.js';
 import { finalScore, endTitle, endText, ledgerLines, gradeFor, shipCondition } from './economy.js';
@@ -115,7 +115,7 @@ export function drawTitle(ctx, state) {
   menuButton(ctx, state, 'seed', bx, by, bw, 52, 'NEW SECTOR SEED', 'Current seed ' + state.seed);
   menuButton(ctx, state, 'sound', 1180, 16, 48, 32, state.sound ? 'SND' : 'MUTE');
   // THE ATLAS, from the menu too: the matrix and its count, one tap away.
-  menuButton(ctx, state, 'atlas', 880, 678, 340, 52, 'THE ATLAS', `${kindsMet(state)} OF 32 KINDS MET · ${kindsFiled(state)} FILED`);
+  menuButton(ctx, state, 'atlas', 880, 678, 340, 52, 'THE ATLAS', `${kindsMet(state)} OF 48 KINDS MET · ${kindsFiled(state)} FILED`);
 
   // Best ledger on the title screen.
   const recs = loadRecords();
@@ -139,10 +139,75 @@ export function drawTitle(ctx, state) {
   if (state.showAtlas) drawAtlasPanel(ctx, state);
 }
 
+// ---- the captain choice (v-next+) ---------------------------------------------
+// A new survey does not fly until the conn has a name: three of the crew can
+// captain the Kestrel, and each one's bonus rides the whole run. The cards
+// print the bonus in numbers — the choice is a route decision, not a skin.
+export function drawCaptain(ctx, state) {
+  const neb = sprite('nebula');
+  if (neb) ctx.drawImage(neb, 0, 0, VIEW.width, VIEW.height);
+  else { ctx.fillStyle = PALETTE.deep; ctx.fillRect(0, 0, VIEW.width, VIEW.height); }
+  const vg = ctx.createRadialGradient(640, 400, 200, 640, 400, 760);
+  vg.addColorStop(0, 'rgba(13,5,40,0)');
+  vg.addColorStop(1, 'rgba(13,5,40,0.6)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  drawSprite(ctx, 'kestrel', 640, 128, 300, -0.06);
+  bannerPlate(ctx, 640, 268, 720, 68, PALETTE.gold);
+  ctx.textAlign = 'center';
+  ctx.font = FONT(30);
+  ctx.fillStyle = PALETTE.gold;
+  ctx.fillText('CHOOSE YOUR CAPTAIN', 640, 264);
+  ctx.font = SANS(12, false);
+  ctx.fillStyle = PALETTE.pale;
+  ctx.fillText('The conn has a name before the sector has a chart — the bonus rides the whole survey', 640, 288);
+  const cw = 372, ch = 240, gap = 24;
+  const x0 = (VIEW.width - (cw * 3 + gap * 2)) / 2;
+  const y0 = 356;
+  CREW.forEach((c, i) => {
+    const x = x0 + i * (cw + gap);
+    const hot = state.hover && state.hover.x >= x && state.hover.x <= x + cw && state.hover.y >= y0 && state.hover.y <= y0 + ch;
+    ctx.fillStyle = hot ? 'rgba(10, 52, 102, 0.94)' : PALETTE.panel;
+    ctx.fillRect(x, y0, cw, ch);
+    ctx.strokeStyle = hot ? PALETTE.gold : PALETTE.panelEdge;
+    ctx.lineWidth = hot ? 2.5 : 1.5;
+    ctx.strokeRect(x + 1, y0 + 1, cw - 2, ch - 2);
+    ctx.textAlign = 'center';
+    ctx.font = SANS(12);
+    ctx.fillStyle = PALETTE.cyan;
+    ctx.fillText(c.role, x + cw / 2, y0 + 42);
+    ctx.font = FONT(30);
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fillText(c.name, x + cw / 2, y0 + 84);
+    ctx.font = SANS(12, false);
+    ctx.fillStyle = PALETTE.road;
+    ctx.fillText(c.status, x + cw / 2, y0 + 110);
+    ctx.font = SANS(15);
+    ctx.fillStyle = PALETTE.cream;
+    ctx.fillText(c.bonus, x + cw / 2, y0 + 152);
+    ctx.font = SANS(11, false);
+    ctx.fillStyle = PALETTE.pale;
+    const flavor = c.id === 'ada'
+      ? 'Reads a world for a whisper of fuel.'
+      : c.id === 'ilya'
+        ? 'Never pays full price for distance.'
+        : 'Every find is priced like a relic.';
+    ctx.fillText(flavor, x + cw / 2, y0 + 176);
+    ctx.font = SANS(13);
+    ctx.fillStyle = hot ? PALETTE.gold : PALETTE.cyan;
+    ctx.fillText(`FLY WITH ${c.name.split(' ')[0]} ▸`, x + cw / 2, y0 + 216);
+    reg(state, 'captain', x, y0, cw, ch, { captainId: c.id });
+  });
+  ctx.textAlign = 'left';
+  ctx.font = SANS(11, false);
+  ctx.fillStyle = PALETTE.road;
+  ctx.fillText('The other two fly as crew — PILOT, SURVEYOR and ENGINEER are all aboard either way.', 60, 772);
+}
+
 function drawHowTo(ctx, state) {
   ctx.fillStyle = 'rgba(4, 26, 56, 0.88)';
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  const w = 680, h = 600, x = (VIEW.width - w) / 2, y = (VIEW.height - h) / 2;
+  const w = 680, h = 680, x = (VIEW.width - w) / 2, y = (VIEW.height - h) / 2;
   ctx.fillStyle = PALETTE.panel;
   ctx.fillRect(x, y, w, h);
   ctx.strokeStyle = PALETTE.gold;
@@ -159,18 +224,25 @@ function drawHowTo(ctx, state) {
     ['JUMP', 'Jump to a selected site. Fuel cost grows with distance. Each jump is 1 DAY.'],
     ['DOCK', 'Fly close, then DOCK to land and take what the site holds.'],
     ['DISCOVER', 'Log 5 discoveries, then reach THE CRADLE at the far edge before DAY 30.'],
+    ['CAPTAIN', 'Ada: scans −1 fuel. Ilya: jumps −20%. Tomas: finds pay +25%.'],
     ['UPGRADES', 'Spend SCIENCE in the shop. Find a RELIC STATION to unlock it.'],
     ['LAND', 'Dock, then LAND (6 FUEL) to drive the rover. Surface finds pay more —'],
     ['', 'but every metre out is owed back. The RETURN COST is always on screen.'],
-    ['RINGS', 'Sites sit in 4 rings around your start. A site pays its science'],
-    ['', 'times its ring — x1, x2, x4, and THE CRADLE x8 — at dock and on finds.'],
-    ['ATLAS', 'Every surface find is a KIND: 8 families x 4 forms. Take a find to'],
-    ['', 'meet its kind; file its card to file the kind. Open the ATLAS on the rail.'],
+    ['RINGS', 'The 24 sites sit in 4 rings around your start. A site pays its'],
+    ['', 'science times its ring — x1, x2, x4, x8 — at dock and on finds.'],
+    ['ATLAS', 'Every surface find is a KIND: 8 families x 6 forms = 48 kinds.'],
+    ['', 'Take a find to meet its kind; file its card to file the kind.'],
+    ['HAZARDS', 'Worlds carry a hazard of the day — GLARE, ASH, RIME, HUSK, grade I–III,'],
+    ['', 'each answered by LENS, SAIL, TANK or HOLD. Unanswered, it bills you.'],
+    ['WORKED', 'A site scanned and stripped of finds is WORKED: it seeps science'],
+    ['', 'into the hold every day, by ring, until its lade runs dry.'],
+    ['CALLS', 'A site may CALL. Answering burns the fuel home and pays a cache.'],
+    ['', 'Let it ring, and the storm takes that site sooner.'],
     ['STORM', 'A storm eats the sector from the west, one site at a time, every day.'],
     ['', 'A swallowed site is gone. Cross early, or not at all.'],
     ['LOSE', 'Fuel 0 between sites and the Kestrel is ADRIFT. The survey freezes.'],
   ];
-  let cy = y + 92;
+  let cy = y + 88;
   for (const [head, body] of lines) {
     ctx.font = SANS(13);
     ctx.fillStyle = PALETTE.gold;
@@ -178,7 +250,7 @@ function drawHowTo(ctx, state) {
     ctx.font = SANS(13, false);
     ctx.fillStyle = PALETTE.pale;
     ctx.fillText(body, x + 150, cy);
-    cy += 27;
+    cy += 23;
   }
   ctx.font = SANS(12, false);
   ctx.fillStyle = PALETTE.road;
@@ -282,18 +354,18 @@ export function drawEnd(ctx, state) {
   ctx.font = SANS(11);
   ctx.fillStyle = PALETTE.road;
   ctx.fillText('GRADE', lx + 376, cy + 22);
-  // THE ATLAS in miniature (v-next+): the same 8x4 matrix under the score —
+  // THE ATLAS in miniature (v-next+): the same 8x6 matrix under the score —
   // families across the top, forms down the side, met kinds lit in their
   // world's own colour, filed kinds framed in gold.
   ctx.font = SANS(11);
   ctx.fillStyle = PALETTE.gold;
-  ctx.fillText(`THE ATLAS — ${kindsMet(state)} OF 32 KINDS MET · ${kindsFiled(state)} FILED`, lx, cy + 26);
+  ctx.fillText(`THE ATLAS — ${kindsMet(state)} OF 48 KINDS MET · ${kindsFiled(state)} FILED`, lx, cy + 26);
   FAMILIES.forEach((type, i) => {
     ctx.font = SANS(8);
     ctx.fillStyle = PALETTE.road;
     ctx.fillText(FAMILY_CODE[type], lx + 30 + i * 24, cy + 42);
     const theme = SURFACE_THEMES[type] || SURFACE_THEMES.terran;
-    for (let f = 0; f < 4; f += 1) {
+    for (let f = 0; f < 6; f += 1) {
       const key = kindKey(type, f);
       const met = !!(state.kindsMet || {})[key];
       const filed = !!(state.kindsFiled || {})[key];
@@ -314,7 +386,7 @@ export function drawEnd(ctx, state) {
       }
     }
   });
-  for (let f = 0; f < 4; f += 1) {
+  for (let f = 0; f < 6; f += 1) {
     ctx.font = SANS(8);
     ctx.fillStyle = PALETTE.road;
     ctx.fillText(`F${f + 1}`, lx, cy + 48 + f * 11 + 8);
