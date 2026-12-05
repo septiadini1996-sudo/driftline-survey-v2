@@ -1,0 +1,82 @@
+// DRIFTLINE — sprites.js
+// Loads the painted sprites (AI-painted on magenta #FF00FF, chroma-keyed to PNG with
+// alpha) and the nebula chart painting. whenSpritesReady waits for every sprite
+// before the boot screenshot is taken, so no frame is ever half empty. If a sprite
+// fails to load, the vector fallback in fallbackSprite keeps the game playable.
+export const SPRITE_FILES = {
+  kestrel: 'assets/kestrel.png',
+  cradle: 'assets/cradle.png',
+  relic: 'assets/relic.png',
+  wreck: 'assets/wreck.png',
+  cache: 'assets/cache.png',
+  terran: 'assets/terran.png',
+  ember: 'assets/ember.png',
+  ice: 'assets/ice.png',
+  garden: 'assets/garden.png',
+  nebula: 'assets/nebula.jpg',
+  veiled1: 'assets/veiled1.png',
+  veiled2: 'assets/veiled2.png',
+  veiled3: 'assets/veiled3.png',
+  veiled4: 'assets/veiled4.png',
+  rover: 'assets/rover.png',
+  land: 'assets/land.jpg',
+};
+
+const images = {};
+let readyPromise = null;
+
+export function loadSprites() {
+  if (readyPromise) return readyPromise;
+  const jobs = Object.entries(SPRITE_FILES).map(([key, file]) => new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => { images[key] = img; resolve(true); };
+    img.onerror = () => { images[key] = null; resolve(false); };
+    img.src = file;
+  }));
+  readyPromise = Promise.all(jobs).then((results) => {
+    const loaded = results.filter(Boolean).length;
+    return { loaded, total: jobs.length, missing: Object.keys(SPRITE_FILES).filter((k, i) => !results[i]) };
+  });
+  return readyPromise;
+}
+
+export function sprite(key) { return images[key] || null; }
+export function hasSprite(key) { return !!images[key]; }
+
+/** Vector fallback: a simple painted-look disc/ship drawn when a sprite is missing. */
+export function drawFallbackSprite(ctx, key, x, y, size) {
+  const r = size / 2;
+  ctx.save();
+  ctx.translate(x, y);
+  if (key === 'kestrel') {
+    ctx.fillStyle = '#F97A1E';
+    ctx.beginPath();
+    ctx.moveTo(r, 0); ctx.lineTo(-r * 0.7, -r * 0.45); ctx.lineTo(-r * 0.4, 0); ctx.lineTo(-r * 0.7, r * 0.45);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#FFF3D6';
+    ctx.beginPath(); ctx.arc(r * 0.25, 0, r * 0.18, 0, Math.PI * 2); ctx.fill();
+  } else {
+    const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+    grad.addColorStop(0, '#D9F2FB');
+    grad.addColorStop(0.5, '#2E8FE8');
+    grad.addColorStop(1, '#06254E');
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(245, 198, 29, 0.8)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Draw a sprite (or its fallback) centred at x,y with width w, rotated by angle. */
+export function drawSprite(ctx, key, x, y, w, angle = 0) {
+  const img = images[key];
+  if (!img) { drawFallbackSprite(ctx, key, x, y, w); return; }
+  const h = (w * img.height) / img.width;
+  ctx.save();
+  ctx.translate(x, y);
+  if (angle) ctx.rotate(angle);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  ctx.restore();
+}

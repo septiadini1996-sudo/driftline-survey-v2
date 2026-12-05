@@ -1,0 +1,76 @@
+# DRIFTLINE — A Painted Star-Chart Survey (v-next, playtest build)
+
+[![make.fun · best-space-exploration-game-20261204-1200](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+
+A make.fun entry for **best-space-exploration-game-20261204-1200** ($175).
+This repository is the **v-next playtest build**: everything the first survey
+did, plus a bigger ship, a living chart, discovery cards, a storm that eats
+the sector, and a rover that lands. The counted v1 entry lives in its own
+repository and is untouched.
+
+You command the survey ship *Kestrel* across a hand-painted nebula sector of
+12 sites. Fuel is the only map: every jump spends fuel you cannot manufacture,
+only find. Scan a site to learn what it holds, land to take it, and let each
+discovery rewrite the route. Reach THE CRADLE at the sector's far edge and log
+5 discoveries before the tank runs dry — or drift home short and be scored on
+what you found.
+
+**FUEL ▸ THRUST ▸ DISTANCE · SCAN ▸ SITES ▸ ROUTES · LAND ▸ FINDS ▸ SCIENCE**
+**STORM ▸ SITES SWALLOWED ▸ ROUTE SHRINKS · EMPTY TANK ▸ ADRIFT ▸ SURVEY LOST**
+
+## What v-next adds
+
+- **A bigger, living chart.** The Kestrel flies 30% larger with engine light;
+  painted worlds turn slowly, asteroids cross, nebula motes drift, stars
+  twinkle, and the plotted route to your selected site runs with light.
+- **Sequences, not teleports.** A scan launches a wave from the ship that
+  reveals the site when it arrives; a jump is flown — engines lit, stars
+  streaking — before the day, the wind and the storm all turn.
+- **Discovery cards.** Every find earns its card: the find's painted face, its
+  name, its rarity (COMMON to MYTHIC), what it pays, and what it does to the
+  ship or the route.
+- **THE STORM.** A wall of weather eats the sector from the west, roughly one
+  site a day. A swallowed site is gone, its route with it. The front is drawn
+  as weather, counted in the right panel, and heard before it is seen.
+- **Surface mode.** Dock, then LAND (6 fuel) and drive the Kestrel rover over
+  a painted surface. Surface finds pay more than orbit scans — a VEILED world
+  landed on blind pays double, and its fog only lifts for a crew that drives
+  it. Every metre out is a metre owed back: the RETURN COST is always on
+  screen, and the rover will not drive past the last metre it can afford.
+- **An end screen that grades you.** Total science, sites landed, artifacts,
+  ship condition, the storm's toll, a letter grade, and the route you flew,
+  drawn on the sector map.
+
+## Play
+
+- **Play online:** GitHub Pages serves `game/` from this repository.
+- Or serve `game/` locally: `node serve.ts`, then http://localhost:8080
+- **WASD / arrows** — thrust (3 fuel/sec). Release to drift; the solar wind
+  bends you.
+- **Click a site** to select it, **Q** to scan (2 fuel), **E** to jump
+  (fuel by distance, 1 day), **F** to dock when in range.
+- **L** — land at a docked site; on the surface, **A / D** (or hold the
+  on-screen pads) drive the rover, **L / F** at the lander lifts off.
+- **1 / 2** — answer a decision card. **1–4** in the shop — buy upgrades
+  with science.
+- Win: dock at THE CRADLE with 5 discoveries before day 30.
+  Lose: fuel 0 between sites (ADRIFT), fuel 0 on a surface away from the
+  lander (STRANDED), or day 30.
+
+## Hand in
+
+`main.ts` (Node 22, stdlib only) copies `game/` and `screenshots/` to
+`/output` and writes `/output/dossier.json` with the vendored make.fun
+library. Run it twice — the output is byte-identical.
+
+```
+mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+```
+
+Screenshots are real renders of the game's own code, staged with
+`?shot=cover|title|decision|cradle` from the fixed seed 20261204.
+Headless checks: `?selftest=win|adrift|surface|storm`.
+
+## License
+
+MIT — see LICENSE.
