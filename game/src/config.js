@@ -2,14 +2,16 @@
 // Economy numbers, palette and layout constants. One file, one job: the numbers.
 export const VIEW = { width: 1280, height: 800 };
 
-// Chart area (the painted sector map) sits between the panels, below the banner.
-// v-next layout (Cio, 5 Dec): WORLD FIRST — the chart takes ±70% of the frame
-// width and both panels slim down to rails at the edges. Same information,
-// thinner containers, the painted sector rules the frame.
-export const CHART = { x: 196, y: 94, w: 888, h: 614 };
-export const LEFT = { x: 8, y: 94, w: 180, h: 614 };
-export const RIGHT = { x: 1092, y: 94, w: 180, h: 614 };
-export const HUD = { x: 0, y: 0, w: 1280, h: 52 };
+// Layout (Cio's reference frame, 5 Dec): a glass top bar carries the ship's
+// numbers, the mechanic banner rides beneath it, and the painted sector sits
+// between two glass rails — NAVIGATE/SURVEY on the left, SELECTED SITE on the
+// right — over a bottom strip of UPGRADES, the SECTOR MAP and THE STORM.
+// The world still rules the middle of the frame; the furniture frames it.
+export const HUD = { x: 0, y: 0, w: 1280, h: 62 };
+export const BANNER_BAR = { x: 0, y: 62, w: 1280, h: 34 };
+export const CHART = { x: 224, y: 96, w: 832, h: 620 };
+export const LEFT = { x: 8, y: 96, w: 208, h: 620 };
+export const RIGHT = { x: 1064, y: 96, w: 208, h: 620 };
 export const SHOP = { x: 0, y: 716, w: 1280, h: 84 };
 
 export const PALETTE = {
@@ -28,6 +30,12 @@ export const PALETTE = {
   green: '#7ED957',
   panel: 'rgba(4, 26, 56, 0.92)',
   panelEdge: '#2E8FE8',
+  // The glass of the reference frame: deep blue, translucent, cyan-edged,
+  // with gold reserved for selection and action.
+  glassHi: 'rgba(14, 52, 102, 0.88)',
+  glassLo: 'rgba(3, 17, 38, 0.94)',
+  glassEdge: '#1E7FB8',
+  glassSoft: 'rgba(30, 127, 184, 0.45)',
 };
 
 export const ECON = {

@@ -2,11 +2,11 @@
 // Draws every frame: the painted nebula chart, the Kestrel, the sites with their
 // callouts, the HUD, the category panels, the roster, the shop bar and the decision
 // card. Every frame carries the seven mandatory frame elements (§5).
-import { VIEW, CHART, LEFT, RIGHT, HUD, SHOP, PALETTE, ECON, BANNER, UPGRADES, CREW, SITE_TYPES, SHIP_DRAW, SURFACE } from './config.js';
+import { VIEW, CHART, LEFT, RIGHT, HUD, BANNER_BAR, SHOP, PALETTE, ECON, BANNER, UPGRADES, CREW, SITE_TYPES, SHIP_DRAW, SURFACE } from './config.js';
 import { drawSprite, sprite } from './sprites.js';
 import { siteCard } from './scan.js';
 import { discoveryCount, RARITY } from './discoveries.js';
-import { ledgerLines } from './economy.js';
+import { finalScore } from './economy.js';
 import { jumpCost } from './physics.js';
 import { frontXAt, stormLevel, sitesStanding } from './storm.js';
 import { groundH, returnCost, atLander, SURFACE_THEMES, FIND_ICONS, SURFACE_FINDS } from './surface.js';
@@ -23,14 +23,49 @@ export function reg(state, id, x, y, w, h, data = null) {
   state.ui.push({ id, x, y, w, h, data });
 }
 
-function panel(ctx, x, y, w, h, edge = PALETTE.panelEdge) {
-  ctx.fillStyle = PALETTE.panel;
-  ctx.fillRect(x, y, w, h);
+// The glass of the reference frame: a deep-blue translucent panel with
+// chamfered corners, a cyan edge and a lit top rim. Every container in the
+// game wears it, so the whole frame reads as one instrument.
+function glassPath(ctx, x, y, w, h, cut = 12) {
+  const c = Math.min(cut, w / 2 - 1, h / 2 - 1);
+  ctx.beginPath();
+  ctx.moveTo(x + c, y);
+  ctx.lineTo(x + w - c, y);
+  ctx.lineTo(x + w, y + c);
+  ctx.lineTo(x + w, y + h);
+  ctx.lineTo(x + c, y + h);
+  ctx.lineTo(x, y + h - c);
+  ctx.lineTo(x, y);
+  ctx.closePath();
+}
+
+function glass(ctx, x, y, w, h, edge = PALETTE.glassEdge, cut = 12) {
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, PALETTE.glassHi);
+  g.addColorStop(0.12, PALETTE.glassLo);
+  g.addColorStop(1, PALETTE.glassLo);
+  glassPath(ctx, x, y, w, h, cut);
+  ctx.fillStyle = g;
+  ctx.fill();
   ctx.strokeStyle = edge;
   ctx.lineWidth = 1.5;
-  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-  ctx.strokeStyle = 'rgba(245, 198, 29, 0.35)';
-  ctx.strokeRect(x + 3.5, y + 3.5, w - 7, h - 7);
+  ctx.stroke();
+  // The lit top rim.
+  ctx.save();
+  glassPath(ctx, x + 1, y + 1, w - 2, h - 2, Math.max(2, cut - 1));
+  ctx.clip();
+  ctx.fillStyle = 'rgba(140, 220, 255, 0.10)';
+  ctx.fillRect(x, y, w, 3);
+  ctx.restore();
+}
+
+function panel(ctx, x, y, w, h, edge = PALETTE.glassEdge) {
+  glass(ctx, x, y, w, h, edge, 12);
+}
+
+// A small glass chip: the top bar's stat pills and tags ride in these.
+function chip(ctx, x, y, w, h, edge = PALETTE.glassSoft) {
+  glass(ctx, x, y, w, h, edge, 8);
 }
 
 function text(ctx, str, x, y, font, color, align = 'left') {
@@ -44,12 +79,31 @@ function text(ctx, str, x, y, font, color, align = 'left') {
 function button(ctx, state, id, x, y, w, h, label, opts = {}) {
   const enabled = opts.enabled !== false;
   const hot = state.hover && state.hover.x >= x && state.hover.x <= x + w && state.hover.y >= y && state.hover.y <= y + h;
-  ctx.fillStyle = enabled ? (hot ? '#0A4A8A' : PALETTE.card) : 'rgba(1, 85, 144, 0.35)';
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = enabled ? PALETTE.gold : 'rgba(245,198,29,0.3)';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-  text(ctx, label, x + w / 2, y + h / 2 + 5, SANS(opts.small ? 11 : 13), enabled ? PALETTE.cream : '#8AA8C4', 'center');
+  if (opts.gold && enabled) {
+    // The action gold of the reference frame: a lit metal button, dark text.
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, hot ? '#FFDD55' : '#F5C61D');
+    g.addColorStop(0.5, '#E8A90C');
+    g.addColorStop(1, '#B97E06');
+    glassPath(ctx, x, y, w, h, 9);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.strokeStyle = '#FFE98A';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    text(ctx, label, x + w / 2, y + h / 2 + 5, SANS(opts.small ? 11 : 13), '#23130A', 'center');
+  } else {
+    glassPath(ctx, x, y, w, h, 9);
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, enabled ? (hot ? 'rgba(20, 84, 150, 0.95)' : 'rgba(10, 52, 102, 0.92)') : 'rgba(8, 34, 66, 0.6)');
+    g.addColorStop(1, enabled ? 'rgba(4, 24, 52, 0.95)' : 'rgba(3, 17, 38, 0.6)');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.strokeStyle = enabled ? PALETTE.cyan : 'rgba(18, 181, 229, 0.3)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    text(ctx, label, x + w / 2, y + h / 2 + 5, SANS(opts.small ? 11 : 13), enabled ? PALETTE.cream : '#5A7A99', 'center');
+  }
   if (enabled) reg(state, id, x, y, w, h, opts.data || null);
   return { x, y, w, h };
 }
@@ -71,6 +125,101 @@ function wrapText(ctx, str, x, y, maxW, lineH, font, color) {
   }
   if (line) ctx.fillText(line, x, cy);
   return cy;
+}
+
+// ---- small glyphs ------------------------------------------------------------
+// Tiny instrument icons drawn in line and light, in the reference frame's
+// manner: a crystal for science, a canister for fuel, a sun for the day,
+// a target for the score, a grid for the Atlas.
+function iconCrystal(ctx, x, y, s, color = PALETTE.cyan) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = color;
+  ctx.fillRect(-s / 2, -s / 2, s, s);
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(-s / 2, -s / 2, s, s);
+  ctx.strokeStyle = 'rgba(4, 26, 56, 0.55)';
+  ctx.beginPath(); ctx.moveTo(-s / 2, 0); ctx.lineTo(s / 2, 0); ctx.moveTo(0, -s / 2); ctx.lineTo(0, s / 2); ctx.stroke();
+  ctx.restore();
+}
+
+function iconCanister(ctx, x, y, s, color = PALETTE.hero) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x - s * 0.36, y - s * 0.42, s * 0.72, s * 0.9);
+  ctx.fillRect(x - s * 0.16, y - s * 0.62, s * 0.32, s * 0.2);
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.fillRect(x - s * 0.2, y - s * 0.22, s * 0.4, s * 0.3);
+  ctx.fillStyle = '#B33A08';
+  ctx.beginPath(); ctx.arc(x, y + s * 0.07, s * 0.11, 0, Math.PI * 2); ctx.fill();
+}
+
+function iconSun(ctx, x, y, s, color = PALETTE.gold) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.8;
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i / 8) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(a) * s * 0.52, y + Math.sin(a) * s * 0.52);
+    ctx.lineTo(x + Math.cos(a) * s * 0.78, y + Math.sin(a) * s * 0.78);
+    ctx.stroke();
+  }
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(x, y, s * 0.36, 0, Math.PI * 2); ctx.fill();
+}
+
+function iconTarget(ctx, x, y, s, color = PALETTE.cyan) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(x, y, s * 0.62, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y, s * 0.34, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(x, y, s * 0.13, 0, Math.PI * 2); ctx.fill();
+}
+
+function iconGrid(ctx, x, y, s, color = PALETTE.gold) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  const o = s * 0.62;
+  ctx.strokeRect(x - o, y - o, o, o);
+  ctx.strokeRect(x + 1, y - o, o, o);
+  ctx.strokeRect(x - o, y + 1, o, o);
+  ctx.strokeRect(x + 1, y + 1, o, o);
+}
+
+function iconRadar(ctx, x, y, r, t) {
+  ctx.strokeStyle = PALETTE.cyan;
+  ctx.lineWidth = 1.6;
+  for (const rr of [r, r * 0.62, r * 0.26]) {
+    ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.stroke();
+  }
+  const a = t * 1.4 % (Math.PI * 2);
+  ctx.strokeStyle = 'rgba(127, 231, 255, 0.95)';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); ctx.stroke();
+  ctx.fillStyle = PALETTE.gold;
+  ctx.beginPath(); ctx.arc(x + Math.cos(a + 2.2) * r * 0.62, y + Math.sin(a + 2.2) * r * 0.62, 2.4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = PALETTE.cyan;
+  ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill();
+}
+
+// The ringed-planet mark of the DRIFTLINE logo.
+function iconLogo(ctx, x, y, s) {
+  const g = ctx.createRadialGradient(x - s * 0.2, y - s * 0.2, s * 0.1, x, y, s * 0.55);
+  g.addColorStop(0, '#FFD98A');
+  g.addColorStop(0.6, '#F5A623');
+  g.addColorStop(1, '#C46A08');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, s * 0.42, 0, Math.PI * 2); ctx.fill();
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-0.32);
+  ctx.scale(1, 0.34);
+  ctx.strokeStyle = PALETTE.cyan;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.arc(0, 0, s * 0.72, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
 }
 
 // ---- background ------------------------------------------------------------
@@ -100,63 +249,105 @@ function drawNebula(ctx, state) {
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
 }
 
-// ---- HUD -------------------------------------------------------------------
+// ---- HUD: the glass top bar ---------------------------------------------------
+// The reference frame's instrument bar: the ringed-planet mark and the name,
+// then the ship's numbers in glass pills — SCIENCE, FUEL with its bar, the
+// DAY, the SCORE, the ATLAS count, the WIND — and the SND / MENU keys.
 function drawHud(ctx, state) {
-  ctx.fillStyle = 'rgba(4, 26, 56, 0.95)';
+  const g = ctx.createLinearGradient(0, 0, 0, HUD.h);
+  g.addColorStop(0, 'rgba(16, 58, 112, 0.97)');
+  g.addColorStop(1, 'rgba(3, 17, 38, 0.97)');
+  ctx.fillStyle = g;
   ctx.fillRect(0, 0, VIEW.width, HUD.h);
-  ctx.strokeStyle = PALETTE.panelEdge;
-  ctx.beginPath(); ctx.moveTo(0, HUD.h + 0.5); ctx.lineTo(VIEW.width, HUD.h + 0.5); ctx.stroke();
-  text(ctx, 'DRIFTLINE', 14, 35, FONT(26), PALETTE.gold);
-  text(ctx, 'SURVEY SHIP KESTREL', 168, 35, SANS(11), PALETTE.road);
+  ctx.fillStyle = 'rgba(140, 220, 255, 0.13)';
+  ctx.fillRect(0, 0, VIEW.width, 3);
+  ctx.strokeStyle = PALETTE.glassEdge;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0, HUD.h - 0.5); ctx.lineTo(VIEW.width, HUD.h - 0.5); ctx.stroke();
 
-  // Fuel bar with a red zone.
-  const fx = 340, fw = 260;
-  text(ctx, 'FUEL', fx, 22, SANS(11), PALETTE.pale);
-  ctx.fillStyle = '#041A38';
-  ctx.fillRect(fx, 28, fw, 14);
+  iconLogo(ctx, 34, 31, 40);
+  text(ctx, 'DRIFTLINE', 62, 33, FONT(25), PALETTE.gold);
+  text(ctx, 'SPACE EXPLORATION', 63, 50, SANS(8), PALETTE.road);
+
+  const py = 9, ph = 44;
+  // SCIENCE — the crystal count.
+  let px = 252;
+  chip(ctx, px, py, 128, ph);
+  iconCrystal(ctx, px + 24, py + 22, 17);
+  text(ctx, 'SCIENCE', px + 42, py + 18, SANS(8), PALETTE.road);
+  text(ctx, `${state.science}`, px + 42, py + 37, SANS(16), PALETTE.cream);
+  // FUEL — percent and bar, with the red zone marked.
+  px = 392;
+  chip(ctx, px, py, 196, ph);
+  iconCanister(ctx, px + 22, py + 23, 24);
   const frac = Math.max(0, state.fuel / state.fuelCap);
-  ctx.fillStyle = frac < 0.2 ? PALETTE.red : frac < 0.45 ? PALETTE.gold : PALETTE.cyan;
-  ctx.fillRect(fx, 28, fw * frac, 14);
+  text(ctx, 'FUEL', px + 42, py + 18, SANS(8), PALETTE.road);
+  text(ctx, `${Math.floor(frac * 100)}%`, px + 76, py + 18, SANS(11), frac < 0.2 ? PALETTE.red : PALETTE.cream);
+  text(ctx, `${Math.floor(state.fuel)}/${state.fuelCap}`, px + 188, py + 18, SANS(9), PALETTE.road, 'right');
+  ctx.fillStyle = '#041A38';
+  ctx.fillRect(px + 42, py + 26, 146, 10);
+  ctx.fillStyle = frac < 0.2 ? PALETTE.red : frac < 0.45 ? PALETTE.gold : PALETTE.green;
+  ctx.fillRect(px + 42, py + 26, 146 * frac, 10);
   ctx.strokeStyle = PALETTE.red;
-  ctx.strokeRect(fx + fw * 0.2, 27.5, 1, 15);
-  ctx.strokeStyle = PALETTE.panelEdge;
-  ctx.strokeRect(fx + 0.5, 28.5, fw - 1, 13);
-  text(ctx, `${Math.floor(state.fuel)} / ${state.fuelCap}`, fx + fw + 10, 41, SANS(13), frac < 0.2 ? PALETTE.red : PALETTE.cream);
-
-  text(ctx, `SCIENCE ${state.science}`, 700, 35, SANS(13), PALETTE.pale);
-  text(ctx, `DAY ${state.day} / ${ECON.dayLimit}`, 850, 35, SANS(13), state.day >= 26 ? PALETTE.red : PALETTE.pale);
-  // Solar wind arrow.
-  const wx = 1010;
-  text(ctx, 'SOLAR WIND', wx, 22, SANS(10), PALETTE.road);
+  ctx.strokeRect(px + 42 + 146 * 0.2, py + 25.5, 1, 11);
+  ctx.strokeStyle = PALETTE.glassSoft;
+  ctx.strokeRect(px + 42.5, py + 26.5, 145, 9);
+  // DAY — the sun and the count.
+  px = 600;
+  chip(ctx, px, py, 128, ph);
+  iconSun(ctx, px + 23, py + 22, 22);
+  text(ctx, 'DAY', px + 42, py + 18, SANS(8), PALETTE.road);
+  text(ctx, `${state.day} / ${ECON.dayLimit}`, px + 42, py + 37, SANS(14), state.day >= 26 ? PALETTE.red : PALETTE.cream);
+  // SCORE — the survey's running grade, in points.
+  px = 740;
+  chip(ctx, px, py, 122, ph);
+  iconTarget(ctx, px + 23, py + 22, 24);
+  text(ctx, 'SCORE', px + 42, py + 18, SANS(8), PALETTE.road);
+  text(ctx, `${finalScore(state)}`, px + 42, py + 37, SANS(14), PALETTE.cream);
+  // ATLAS — the collection, counted; the pill itself opens the matrix.
+  px = 874;
+  chip(ctx, px, py, 132, ph, PALETTE.gold);
+  iconGrid(ctx, px + 23, py + 22, 20);
+  text(ctx, 'THE ATLAS', px + 42, py + 18, SANS(8), PALETTE.road);
+  text(ctx, `${kindsMet(state)} / 32 MET`, px + 42, py + 37, SANS(12), PALETTE.gold);
+  reg(state, 'atlas', px, py, 132, ph);
+  // WIND — the solar wind's arrow and its day.
+  px = 1018;
+  chip(ctx, px, py, 108, ph);
   const wa = state.sector.wind.angle;
   ctx.save();
-  ctx.translate(wx + 66, 36);
+  ctx.translate(px + 22, py + 22);
   ctx.rotate(wa);
   ctx.strokeStyle = PALETTE.gold;
   ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(12, 0); ctx.moveTo(5, -6); ctx.lineTo(13, 0); ctx.lineTo(5, 6); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-11, 0); ctx.lineTo(10, 0); ctx.moveTo(4, -5); ctx.lineTo(11, 0); ctx.lineTo(4, 5); ctx.stroke();
   ctx.restore();
-  text(ctx, `DAY ${state.sector.windDay}`, wx + 92, 41, SANS(11), PALETTE.road);
-  button(ctx, state, 'sound', 1180, 12, 40, 28, state.sound ? 'SND' : 'MUTE', { small: true });
-  button(ctx, state, 'menu', 1224, 12, 44, 28, 'MENU', { small: true });
+  text(ctx, 'WIND', px + 42, py + 18, SANS(8), PALETTE.road);
+  text(ctx, `DAY ${state.sector.windDay}`, px + 42, py + 37, SANS(12), PALETTE.cream);
+  button(ctx, state, 'sound', 1138, py, 52, ph, state.sound ? 'SND' : 'MUTE', { small: true });
+  button(ctx, state, 'menu', 1198, py, 74, ph, 'MENU', { small: true });
 }
 
 function drawBanner(ctx, state) {
-  // The mechanic banner: a gold-framed bar on solid navy — the loudest element
-  // on the frame after the game title. Headline big and bold; the cause chains
-  // beneath it in cream at a size the jury's contact sheet can still read.
-  const y = 53;
+  // The mechanic banner: a gold-framed glass bar under the top bar — the
+  // loudest element on the frame after the game title. Headline big and
+  // bold; the cause chains beneath it in cream at a size the jury's contact
+  // sheet can still read.
+  const y = BANNER_BAR.y;
   const b = state.bannerOverride || BANNER;
-  ctx.fillStyle = PALETTE.ink;
-  ctx.fillRect(0, y, VIEW.width, 40);
+  const g = ctx.createLinearGradient(0, y, 0, y + BANNER_BAR.h);
+  g.addColorStop(0, 'rgba(10, 40, 80, 0.96)');
+  g.addColorStop(1, 'rgba(4, 20, 44, 0.96)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, y, VIEW.width, BANNER_BAR.h);
   ctx.strokeStyle = PALETTE.gold;
   ctx.lineWidth = 1.5;
-  ctx.strokeRect(0.5, y + 0.5, VIEW.width - 1, 39);
-  ctx.strokeStyle = 'rgba(245, 198, 29, 0.35)';
-  ctx.strokeRect(3.5, y + 3.5, VIEW.width - 7, 33);
-  text(ctx, b.headline, 640, y + 19, FONT(19), PALETTE.gold, 'center');
+  ctx.beginPath(); ctx.moveTo(0, y + BANNER_BAR.h - 0.5); ctx.lineTo(VIEW.width, y + BANNER_BAR.h - 0.5); ctx.stroke();
+  ctx.strokeStyle = 'rgba(245, 198, 29, 0.4)';
+  ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(VIEW.width, y + 0.5); ctx.stroke();
+  text(ctx, b.headline, 640, y + 16, FONT(15), PALETTE.gold, 'center');
   // The Atlas counter rides the banner: the collection, counted, in every frame.
-  text(ctx, `${b.chain1}   ·   ${b.chain2}   ·   ATLAS ${kindsMet(state)}/32 MET · ${kindsFiled(state)} FILED`, 640, y + 34, SANS(11), PALETTE.cream, 'center');
+  text(ctx, `${b.chain1}   ·   ${b.chain2}   ·   ATLAS ${kindsMet(state)}/32 MET · ${kindsFiled(state)} FILED`, 640, y + 30, SANS(10), PALETTE.cream, 'center');
 }
 
 // ---- the storm ---------------------------------------------------------------
@@ -674,30 +865,6 @@ function drawChart(ctx, state) {
   ctx.restore();
   text(ctx, 'WIND', CHART.x + 34, CHART.y + CHART.h - 44, SANS(9), PALETTE.gold, 'center');
 
-  // Minimap: the whole sector's progress, bottom-right of the chart.
-  const mm = { x: CHART.x + CHART.w - 132, y: CHART.y + CHART.h - 96, w: 124, h: 88 };
-  ctx.fillStyle = 'rgba(4, 26, 56, 0.85)';
-  ctx.fillRect(mm.x, mm.y, mm.w, mm.h);
-  ctx.strokeStyle = PALETTE.panelEdge;
-  ctx.strokeRect(mm.x + 0.5, mm.y + 0.5, mm.w - 1, mm.h - 1);
-  text(ctx, 'SECTOR', mm.x + 6, mm.y + 13, SANS(9), PALETTE.road);
-  for (const site of state.sector.sites) {
-    const mx = mm.x + 8 + ((site.x - CHART.x) / CHART.w) * (mm.w - 16);
-    const my = mm.y + 18 + ((site.y - CHART.y) / CHART.h) * (mm.h - 26);
-    ctx.fillStyle = site.swallowed ? '#3A2A5C' : site.landed ? PALETTE.green : site.scanned ? PALETTE.cyan : site.type === 'cradle' ? PALETTE.gold : PALETTE.road;
-    ctx.beginPath(); ctx.arc(mx, my, site.type === 'cradle' ? 4 : 2.5, 0, Math.PI * 2); ctx.fill();
-  }
-  // The storm front on the minimap: a violet line eating from the west.
-  const mfx = mm.x + 8 + ((frontXAt(state.sector, state.day, ship.y) - CHART.x) / CHART.w) * (mm.w - 16);
-  if (mfx > mm.x + 2) {
-    ctx.strokeStyle = 'rgba(190, 130, 255, 0.9)';
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(Math.min(mfx, mm.x + mm.w - 2), mm.y + 16); ctx.lineTo(Math.min(mfx, mm.x + mm.w - 2), mm.y + mm.h - 4); ctx.stroke();
-  }
-  const sx = mm.x + 8 + ((ship.x - CHART.x) / CHART.w) * (mm.w - 16);
-  const sy = mm.y + 18 + ((ship.y - CHART.y) / CHART.h) * (mm.h - 26);
-  ctx.fillStyle = PALETTE.hero;
-  ctx.beginPath(); ctx.arc(sx, sy, 3.5, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 
   // Callout cards on the 3 nearest sites — staggered so they never overlap.
@@ -734,25 +901,25 @@ function drawChart(ctx, state) {
   drawRingLabels(ctx, state);
 }
 
-// ---- left panel: category action cards (slim rail, v-next layout) -----------
+// ---- left rail: NAVIGATE site cards + the SURVEY panel -----------------------
+// The reference frame's left rail: the nearest worlds as glass cards — a
+// painted thumbnail, the name, what it pays, its ring — the chosen one lit
+// gold; beneath them the SURVEY panel with its radar, and the three verbs
+// of the survey as buttons.
 function drawLeftPanel(ctx, state) {
   panel(ctx, LEFT.x, LEFT.y, LEFT.w, LEFT.h);
-  const px = LEFT.x + 8;
-  const pw = LEFT.w - 16;
-  let y = LEFT.y + 10;
-  text(ctx, 'NAVIGATE', px + 4, y + 12, SANS(12), PALETTE.gold);
+  const px = LEFT.x + 10;
+  const pw = LEFT.w - 20;
+  let y = LEFT.y + 12;
+  text(ctx, '✦ NAVIGATE', px + 2, y + 13, SANS(13), PALETTE.gold);
   // THE ATLAS chip: the collection count, always on the rail, opens the matrix.
-  const chipX = px + 92;
-  const chipW = pw - 92;
-  ctx.fillStyle = 'rgba(1, 85, 144, 0.7)';
-  ctx.fillRect(chipX, y + 1, chipW, 18);
-  ctx.strokeStyle = PALETTE.gold;
-  ctx.lineWidth = 1;
-  ctx.strokeRect(chipX + 0.5, y + 1.5, chipW - 1, 17);
+  const chipX = px + 108;
+  const chipW = pw - 108;
+  chip(ctx, chipX, y, chipW, 20, PALETTE.gold);
   text(ctx, `ATLAS ${kindsMet(state)}/32`, chipX + chipW / 2, y + 14, SANS(9), PALETTE.gold, 'center');
-  reg(state, 'atlas', chipX, y + 1, chipW, 18);
-  y += 28;
-  // Nearest sites as action cards.
+  reg(state, 'atlas', chipX, y, chipW, 20);
+  y += 30;
+  // Nearest sites as glass cards, painted thumbnail first.
   const ship = state.ship;
   const near = state.sector.sites
     .filter((s) => !s.swallowed)
@@ -760,116 +927,143 @@ function drawLeftPanel(ctx, state) {
     .sort((a, b) => a.d - b.d)
     .slice(0, 4);
   for (const { s, d } of near) {
-    const h = 48;
+    const h = 64;
     const sel = state.selected === s.id;
-    ctx.fillStyle = sel ? 'rgba(46, 143, 232, 0.4)' : 'rgba(1, 85, 144, 0.55)';
-    ctx.fillRect(px, y, pw, h);
-    ctx.strokeStyle = sel ? PALETTE.gold : 'rgba(46,143,232,0.6)';
-    ctx.strokeRect(px + 0.5, y + 0.5, pw - 1, h - 1);
+    glass(ctx, px, y, pw, h, sel ? PALETTE.gold : PALETTE.glassSoft, 9);
+    if (sel) {
+      ctx.fillStyle = 'rgba(245, 198, 29, 0.13)';
+      ctx.fillRect(px + 1, y + 1, pw - 2, h - 2);
+      ctx.fillStyle = PALETTE.gold;
+      ctx.fillRect(px, y + 8, 3, h - 16);
+    }
+    // The world's painted face, clipped to a disc.
+    ctx.save();
+    ctx.beginPath(); ctx.arc(px + 30, y + 32, 21, 0, Math.PI * 2); ctx.clip();
+    if (s.scanned) drawSprite(ctx, SITE_TYPES[s.type].sprite, px + 30, y + 32, 46, 0);
+    else drawSprite(ctx, veiledKey(s), px + 30, y + 32, 46, 0);
+    ctx.restore();
+    ctx.strokeStyle = sel ? PALETTE.gold : PALETTE.glassSoft;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(px + 30, y + 32, 21, 0, Math.PI * 2); ctx.stroke();
     ctx.font = SANS(11);
-    let nm = `${s.scanned ? '●' : '?'} ${s.name}`;
-    while (ctx.measureText(nm).width > pw - 56 && nm.length > 4) nm = nm.slice(0, -4) + '…';
-    text(ctx, nm, px + 8, y + 17, SANS(11), PALETTE.cream);
-    text(ctx, `R${s.ring} ×${s.mult || 1}`, px + pw - 8, y + 17, SANS(9), PALETTE.gold, 'right');
-    text(ctx, `${s.label}`, px + 8, y + 31, SANS(9), PALETTE.road);
-    text(ctx, `${Math.round(d)} KM · JUMP ${jumpCost(ship, s)} F`, px + 8, y + 43, SANS(9), PALETTE.gold);
+    let nm = s.name;
+    while (ctx.measureText(nm).width > pw - 108 && nm.length > 4) nm = nm.slice(0, -4) + '…';
+    text(ctx, nm, px + 58, y + 20, SANS(11), PALETTE.cream);
+    text(ctx, s.scanned ? `+${s.value * (s.mult || 1)}` : '?', px + pw - 8, y + 20, SANS(13), s.scanned ? PALETTE.gold : PALETTE.road, 'right');
+    text(ctx, `${s.label}`, px + 58, y + 36, SANS(8), PALETTE.road);
+    text(ctx, `${Math.round(d)} KM · JUMP ${jumpCost(ship, s)} F`, px + 58, y + 51, SANS(9), PALETTE.cyan);
+    text(ctx, `R${s.ring} ×${s.mult || 1}`, px + pw - 8, y + 51, SANS(9), PALETTE.gold, 'right');
     reg(state, 'site', px, y, pw, h, { siteId: s.id });
-    y += h + 5;
+    y += h + 6;
   }
-  y += 4;
-  text(ctx, 'SURVEY', px + 4, y + 12, SANS(12), PALETTE.gold);
-  y += 28;
+  y += 2;
+  // SURVEY: the radar panel — the frame teaches the burn here.
+  glass(ctx, px, y, pw, 92, PALETTE.glassSoft, 9);
+  text(ctx, 'SURVEY', px + 10, y + 18, SANS(11), PALETTE.gold);
+  iconRadar(ctx, px + 30, y + 56, 22, state.time);
+  text(ctx, 'HOLD W TO BURN', px + 62, y + 44, SANS(11), PALETTE.cream);
+  text(ctx, '3 FUEL / SEC · DRIFT FREE', px + 62, y + 60, SANS(8), PALETTE.road);
+  text(ctx, 'THE WIND BENDS YOU', px + 62, y + 74, SANS(8), PALETTE.road);
+  text(ctx, 'CLICK A SITE ▸ SCAN / JUMP', px + 10, y + 86, SANS(8), PALETTE.road);
+  y += 100;
   const sel = state.sector.sites.find((s) => s.id === state.selected);
   const card = sel ? siteCard(state, sel) : null;
-  // Big action card: HOLD W TO BURN — the instruction the frame teaches.
-  ctx.fillStyle = 'rgba(1, 85, 144, 0.55)';
-  ctx.fillRect(px, y, pw, 66);
-  ctx.strokeStyle = PALETTE.panelEdge;
-  ctx.strokeRect(px + 0.5, y + 0.5, pw - 1, 65);
-  text(ctx, 'HOLD W TO BURN', px + 8, y + 18, SANS(11), PALETTE.cream);
-  text(ctx, '3 FUEL / SEC · DRIFT FREE', px + 8, y + 33, SANS(9), PALETTE.road);
-  text(ctx, 'WIND BENDS YOU', px + 8, y + 46, SANS(9), PALETTE.road);
-  text(ctx, 'CLICK SITE ▸ SCAN / JUMP', px + 8, y + 59, SANS(9), PALETTE.road);
-  y += 74;
   button(ctx, state, 'scan', px, y, pw, 30, state.freeScans ? `SCAN — FREE x${state.freeScans}` : 'SCAN — 2 FUEL', { enabled: !!card && !card.scanned, small: true });
   y += 36;
   button(ctx, state, 'jump', px, y, pw, 30, card ? `JUMP — ${card.jumpFuel} FUEL` : 'JUMP', { enabled: !!card, small: true });
   y += 36;
   button(ctx, state, 'dock', px, y, pw, 30, card && card.docked ? `DOCK AT ${card.name}` : 'DOCK — FLY INTO RANGE', { enabled: !!card && card.docked, small: true });
-  y += 44;
-  text(ctx, 'UPGRADES — SHOP BELOW', px + 4, y + 4, SANS(10), PALETTE.gold);
-  y += 20;
-  for (const up of UPGRADES) {
-    const owned = !!state.upgrades[up.id];
-    const locked = up.id !== 'tank' && !state.shopUnlocked;
-    text(ctx, `${owned ? '✓' : locked ? '🔒' : '○'} ${up.name} ${up.cost}`, px + 6, y, SANS(9), owned ? PALETTE.green : locked ? '#5A7A99' : PALETTE.pale);
-    y += 15;
-  }
-  // Message line, wrapped to the rail — the panel has room for three lines.
+  y += 40;
+  text(ctx, 'UPGRADES ▸ IN THE BAR BELOW', px + 2, y + 10, SANS(9), PALETTE.gold);
+  y += 22;
+  // Message line, wrapped to the rail.
   if (state.message) {
-    y += 6;
-    wrapText(ctx, state.message, px + 4, y + 10, pw - 6, 13, SANS(9, false), PALETTE.cream);
+    wrapText(ctx, state.message, px + 2, y + 10, pw - 4, 13, SANS(9, false), PALETTE.cream);
   }
 }
 
-// ---- right panel: selected site, storm, discovery log, crew (slim rail) -----
+// ---- right rail: SELECTED SITE, discovery log, crew ---------------------------
+// The reference frame's right rail: the chosen world as a card — its painted
+// surface for a portrait, its name and nature, what it PAYS in a REWARDS
+// list, and one gold verb to go there — over the log and the crew. (THE
+// STORM keeps its numbers in the bottom bar now, beside the sector map.)
 function drawRightPanel(ctx, state) {
   panel(ctx, RIGHT.x, RIGHT.y, RIGHT.w, RIGHT.h);
-  const px = RIGHT.x + 8;
-  const pw = RIGHT.w - 16;
-  let y = RIGHT.y + 10;
-  text(ctx, 'SELECTED SITE', px + 4, y + 12, SANS(12), PALETTE.gold);
-  y += 28;
+  const px = RIGHT.x + 10;
+  const pw = RIGHT.w - 20;
+  let y = RIGHT.y + 12;
+  text(ctx, '⬢ SELECTED SITE', px + 2, y + 13, SANS(13), PALETTE.gold);
+  y += 26;
   const sel = state.sector.sites.find((s) => s.id === state.selected);
   if (sel) {
     const card = siteCard(state, sel);
-    ctx.fillStyle = 'rgba(1, 85, 144, 0.55)';
-    ctx.fillRect(px, y, pw, 232);
-    ctx.strokeStyle = PALETTE.gold;
-    ctx.strokeRect(px + 0.5, y + 0.5, pw - 1, 231);
-    if (sel.scanned) drawSprite(ctx, SITE_TYPES[sel.type].sprite, px + pw / 2, y + 38, 76, 0);
-    else drawVeiled(ctx, sel, px + pw / 2, y + 38, 30);
-    ctx.font = FONT(16);
+    const cardH = 336;
+    glass(ctx, px, y, pw, cardH, PALETTE.gold, 10);
+    // The portrait: the world's own painted surface, cover-cropped; an
+    // unscanned world keeps its veil — the planet in shadow over dark glass.
+    const ph = 92;
+    ctx.save();
+    glassPath(ctx, px + 3, y + 3, pw - 6, ph, 8);
+    ctx.clip();
+    if (sel.scanned) {
+      const land = sprite(`land-${sel.type}`) || sprite('land');
+      if (land) {
+        const sc = Math.max((pw - 6) / land.width, ph / land.height);
+        const dw = land.width * sc, dh = land.height * sc;
+        ctx.drawImage(land, px + 3 + (pw - 6 - dw) / 2, y + 3 + (ph - dh) / 2, dw, dh);
+      }
+    } else {
+      ctx.fillStyle = 'rgba(2, 10, 24, 0.9)';
+      ctx.fillRect(px + 3, y + 3, pw - 6, ph);
+      drawVeiled(ctx, sel, px + pw / 2, y + 3 + ph / 2, 30);
+    }
+    ctx.restore();
+    ctx.font = FONT(17);
     let nm = sel.name;
-    while (ctx.measureText(nm).width > pw - 12 && nm.length > 4) nm = nm.slice(0, -4) + '…';
-    text(ctx, nm, px + pw / 2, y + 92, FONT(16), PALETTE.cream, 'center');
-    text(ctx, `${sel.label} · RING ${sel.ring} ×${sel.mult || 1}`, px + pw / 2, y + 107, SANS(9), PALETTE.road, 'center');
-    text(ctx, sel.scanned ? `VALUE ${card.value} SCIENCE` : 'VALUE UNKNOWN', px + 10, y + 127, SANS(10), PALETTE.gold);
-    const status = sel.landed ? 'SURVEYED ✓' : sel.swallowed ? 'STORM-TAKEN' : 'UNSURVEYED';
-    text(ctx, `${sel.hazard ? `HAZARD LEVEL ${sel.hazard}` : 'NO HAZARD'} · ${status}`, px + 10, y + 142, SANS(10), sel.hazard ? PALETTE.red : PALETTE.green);
-    const textEnd = wrapText(ctx, card.text, px + 10, y + 159, pw - 20, 12.5, SANS(10, false), PALETTE.pale);
-    text(ctx, `DIST ${card.distance} KM · DRIFT ${Math.round(ECON.windBase * state.windFactor)}`, px + 10, Math.max(textEnd + 15, y + 188), SANS(9), PALETTE.road);
-    text(ctx, `SCAN ${ECON.scanCost} FUEL · JUMP ${card.jumpFuel} FUEL`, px + 10, Math.max(textEnd + 29, y + 202), SANS(9), PALETTE.gold);
-    y += 240;
+    while (ctx.measureText(nm).width > pw - 20 && nm.length > 4) nm = nm.slice(0, -4) + '…';
+    text(ctx, nm, px + 10, y + ph + 28, FONT(17), PALETTE.gold);
+    text(ctx, `${sel.label} · RING ${sel.ring} · PAYS ×${sel.mult || 1}`, px + 10, y + ph + 44, SANS(9), PALETTE.road);
+    const textEnd = wrapText(ctx, card.text, px + 10, y + ph + 62, pw - 20, 12.5, SANS(10, false), PALETTE.pale);
+    // REWARDS — what the site pays, itemised like the reference frame.
+    let ry = Math.max(textEnd + 16, y + ph + 100);
+    text(ctx, 'REWARDS', px + 10, ry, SANS(10), PALETTE.gold);
+    ry += 17;
+    iconCrystal(ctx, px + 17, ry - 4, 11);
+    text(ctx, sel.scanned ? `+${card.value} SCIENCE AT DOCK` : 'UNKNOWN — SCAN TO REVEAL', px + 30, ry, SANS(10), sel.scanned ? PALETTE.cream : PALETTE.road);
+    ry += 16;
+    const status = sel.landed ? 'SURVEYED ✓' : sel.swallowed ? 'TAKEN BY THE STORM' : 'UNSURVEYED';
+    text(ctx, '◈', px + 10, ry, SANS(11), sel.hazard ? PALETTE.red : PALETTE.green);
+    text(ctx, `${sel.hazard ? `HAZARD LEVEL ${sel.hazard}` : 'NO HAZARD'} · ${status}`, px + 30, ry, SANS(10), sel.hazard ? PALETTE.red : PALETTE.green);
+    ry += 16;
+    text(ctx, '◎', px + 10, ry, SANS(11), PALETTE.cyan);
+    text(ctx, `DIST ${card.distance} KM · JUMP ${card.jumpFuel} FUEL`, px + 30, ry, SANS(10), PALETTE.pale);
+    // The gold verb: dock when in range, jump when not, nothing when gone.
+    const by = y + cardH - 78;
+    if (sel.swallowed) {
+      button(ctx, state, 'jump', px + 10, by, pw - 20, 34, 'TAKEN BY THE STORM', { enabled: false, small: true, gold: true });
+    } else if (card.docked) {
+      button(ctx, state, 'dock', px + 10, by, pw - 20, 34, sel.landed && sel.type !== 'cradle' ? 'DOCKED — SURVEYED ✓' : `DOCK AT ${sel.name} ▸`, { enabled: !(sel.landed && sel.type !== 'cradle'), small: true, gold: true });
+    } else {
+      button(ctx, state, 'jump', px + 10, by, pw - 20, 34, `EXPLORE — JUMP ${card.jumpFuel} FUEL ▸`, { small: true, gold: true });
+    }
     // LAND: the way down to the surface (v-next). The Cradle is the finish,
     // not a landing strip; a swallowed site is gone.
     const canLand = sel.landed && sel.type !== 'cradle' && !sel.swallowed;
-    button(ctx, state, 'land', px, y, pw, 32, canLand ? `LAND — ${SURFACE.landCost} FUEL` : 'LAND — DOCK FIRST', { enabled: canLand, small: true });
-    y += 42;
+    button(ctx, state, 'land', px + 10, by + 40, pw - 20, 30, canLand ? `LAND — ${SURFACE.landCost} FUEL` : 'LAND — DOCK FIRST', { enabled: canLand, small: true });
+    y += cardH + 8;
   } else {
     text(ctx, 'No site selected.', px + 6, y + 20, SANS(11, false), PALETTE.road);
     text(ctx, 'Click a site on the chart', px + 6, y + 38, SANS(11, false), PALETTE.road);
     text(ctx, 'or in the NAVIGATE list.', px + 6, y + 54, SANS(11, false), PALETTE.road);
     y += 66;
   }
-  // THE STORM block: the front, in numbers, always readable (v-next).
-  const lvl = stormLevel(state);
-  const standing = sitesStanding(state.sector);
-  ctx.fillStyle = lvl >= 2 ? 'rgba(120, 26, 40, 0.5)' : 'rgba(38, 22, 74, 0.55)';
-  ctx.fillRect(px, y, pw, 58);
-  ctx.strokeStyle = lvl >= 2 ? PALETTE.red : 'rgba(190,130,255,0.7)';
-  ctx.strokeRect(px + 0.5, y + 0.5, pw - 1, 57);
-  text(ctx, 'THE STORM', px + 8, y + 17, SANS(11), lvl >= 2 ? PALETTE.red : '#CDA6FF');
-  text(ctx, lvl >= 2 ? 'AT YOUR HEELS' : lvl === 1 ? 'IN THE SECTOR' : 'STILL WEST', px + 8, y + 33, SANS(10), PALETTE.cream);
-  text(ctx, `${standing}/12 SITES STAND · DAY ${state.day}`, px + 8, y + 49, SANS(9), PALETTE.road);
-  y += 64;
-  text(ctx, 'DISCOVERY LOG', px + 4, y + 12, SANS(12), PALETTE.gold);
-  y += 28;
+  text(ctx, 'DISCOVERY LOG', px + 2, y + 12, SANS(12), PALETTE.gold);
+  y += 26;
   if (state.discoveries.length === 0) {
-    text(ctx, 'Nothing logged yet.', px + 6, y + 16, SANS(10, false), PALETTE.road);
-    text(ctx, 'Scan, land, and the', px + 6, y + 30, SANS(10, false), PALETTE.road);
-    text(ctx, 'sector will answer.', px + 6, y + 44, SANS(10, false), PALETTE.road);
-    y += 52;
+    text(ctx, 'Nothing logged yet.', px + 6, y + 14, SANS(10, false), PALETTE.road);
+    text(ctx, 'Scan, land, and the', px + 6, y + 28, SANS(10, false), PALETTE.road);
+    text(ctx, 'sector will answer.', px + 6, y + 42, SANS(10, false), PALETTE.road);
+    y += 50;
   } else {
     for (const d of state.discoveries.slice(-3)) {
       ctx.font = SANS(10);
@@ -881,8 +1075,8 @@ function drawRightPanel(ctx, state) {
     }
   }
   y += 2;
-  text(ctx, 'CREW & CARGO', px + 4, y + 12, SANS(12), PALETTE.gold);
-  y += 24;
+  text(ctx, 'CREW & CARGO', px + 2, y + 12, SANS(12), PALETTE.gold);
+  y += 22;
   for (const c of CREW) {
     text(ctx, `${c.role} — ${c.name}`, px + 6, y + 11, SANS(10), PALETTE.cream);
     text(ctx, c.status, px + 6, y + 22, SANS(8), PALETTE.green);
@@ -892,34 +1086,111 @@ function drawRightPanel(ctx, state) {
   text(ctx, `${state.artifacts || 0} artifacts · ${state.log.length} log entries`, px + 6, y + 23, SANS(9), PALETTE.road);
 }
 
-// ---- bottom shop bar --------------------------------------------------------
+// ---- bottom bar: UPGRADES, SECTOR MAP, THE STORM -----------------------------
+// The reference frame's bottom strip: the four upgrades as glass cards with
+// their prices, the sector map in its own box, and the pressure readout —
+// THE STORM where the reference keeps its gate timer: the front, the sites
+// standing, and the days left, always in the frame.
+function drawUpgradeGlyph(ctx, id, x, y, color) {
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 1.8;
+  if (id === 'tank') {
+    ctx.strokeRect(x - 8, y - 10, 16, 21);
+    ctx.beginPath(); ctx.moveTo(x - 4, y - 10); ctx.lineTo(x - 4, y - 14); ctx.lineTo(x + 4, y - 14); ctx.lineTo(x + 4, y - 10); ctx.stroke();
+    ctx.fillRect(x - 5, y + 2, 10, 5);
+  } else if (id === 'lens') {
+    ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, 5.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, 1.8, 0, Math.PI * 2); ctx.fill();
+  } else if (id === 'sail') {
+    ctx.beginPath(); ctx.moveTo(x + 2, y - 13); ctx.lineTo(x + 2, y + 11); ctx.lineTo(x - 9, y + 11); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 5, y - 9); ctx.lineTo(x + 11, y + 11); ctx.lineTo(x + 5, y + 11); ctx.closePath(); ctx.stroke();
+  } else {
+    ctx.strokeRect(x - 10, y - 8, 20, 15);
+    ctx.beginPath(); ctx.moveTo(x - 10, y - 1); ctx.lineTo(x + 10, y - 1); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y + 3, 2, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
 function drawShop(ctx, state) {
-  ctx.fillStyle = 'rgba(4, 26, 56, 0.95)';
+  const g = ctx.createLinearGradient(0, SHOP.y, 0, SHOP.y + SHOP.h);
+  g.addColorStop(0, 'rgba(10, 44, 88, 0.97)');
+  g.addColorStop(1, 'rgba(3, 17, 38, 0.97)');
+  ctx.fillStyle = g;
   ctx.fillRect(0, SHOP.y, VIEW.width, SHOP.h);
-  ctx.strokeStyle = PALETTE.panelEdge;
+  ctx.strokeStyle = PALETTE.glassEdge;
+  ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(0, SHOP.y + 0.5); ctx.lineTo(VIEW.width, SHOP.y + 0.5); ctx.stroke();
-  text(ctx, 'UPGRADES', 14, SHOP.y + 22, SANS(12), PALETTE.gold);
-  let x = 110;
+  ctx.fillStyle = 'rgba(140, 220, 255, 0.10)';
+  ctx.fillRect(0, SHOP.y + 1, VIEW.width, 2);
+
+  text(ctx, 'UPGRADES', 14, SHOP.y + 34, SANS(11), PALETTE.gold);
+  text(ctx, 'THE SHOP', 14, SHOP.y + 50, SANS(8), PALETTE.road);
+  let x = 96;
   UPGRADES.forEach((up, i) => {
     const owned = !!state.upgrades[up.id];
     const locked = up.id !== 'tank' && !state.shopUnlocked;
-    const w = 200;
-    ctx.fillStyle = owned ? 'rgba(126, 217, 87, 0.18)' : 'rgba(1, 85, 144, 0.55)';
-    ctx.fillRect(x, SHOP.y + 10, w, 64);
-    ctx.strokeStyle = owned ? PALETTE.green : locked ? '#5A7A99' : PALETTE.panelEdge;
-    ctx.strokeRect(x + 0.5, SHOP.y + 10.5, w - 1, 63);
-    text(ctx, `${i + 1} · ${up.name}`, x + 10, SHOP.y + 30, SANS(12), owned ? PALETTE.green : locked ? '#5A7A99' : PALETTE.cream);
-    text(ctx, up.desc, x + 10, SHOP.y + 48, SANS(10), PALETTE.road);
-    text(ctx, owned ? 'OWNED' : locked ? 'FIND A RELIC' : `${up.cost} SCIENCE`, x + w - 10, SHOP.y + 66, SANS(11), owned ? PALETTE.green : PALETTE.gold, 'right');
-    if (!owned && !locked) reg(state, 'upgrade', x, SHOP.y + 10, w, 64, { upgradeId: up.id });
-    x += w + 8;
+    const w = 172;
+    const edge = owned ? PALETTE.green : locked ? 'rgba(90, 122, 153, 0.6)' : PALETTE.glassSoft;
+    glass(ctx, x, SHOP.y + 9, w, 66, edge, 9);
+    if (owned) { ctx.fillStyle = 'rgba(126, 217, 87, 0.12)'; ctx.fillRect(x + 1, SHOP.y + 10, w - 2, 64); }
+    drawUpgradeGlyph(ctx, up.id, x + 22, SHOP.y + 36, owned ? PALETTE.green : locked ? '#5A7A99' : PALETTE.cyan);
+    text(ctx, `${i + 1}. ${up.name}`, x + 42, SHOP.y + 32, SANS(12), owned ? PALETTE.green : locked ? '#5A7A99' : PALETTE.cream);
+    text(ctx, up.desc, x + 42, SHOP.y + 48, SANS(8), PALETTE.road);
+    if (owned) {
+      text(ctx, 'OWNED ✓', x + w - 10, SHOP.y + 66, SANS(10), PALETTE.green, 'right');
+    } else if (locked) {
+      text(ctx, '🔒 FIND A RELIC', x + w - 10, SHOP.y + 66, SANS(9), '#5A7A99', 'right');
+    } else {
+      iconCrystal(ctx, x + w - 52, SHOP.y + 60, 9, PALETTE.gold);
+      text(ctx, `${up.cost}`, x + w - 10, SHOP.y + 66, SANS(12), PALETTE.gold, 'right');
+    }
+    if (!owned && !locked) reg(state, 'upgrade', x, SHOP.y + 9, w, 66, { upgradeId: up.id });
+    x += w + 7;
   });
-  // Ledger, readable at a glance.
-  const lx = 968;
-  const lines = ledgerLines(state);
-  lines.forEach((line, i) => {
-    text(ctx, line, lx, SHOP.y + 24 + i * 15, SANS(11), i === 0 && state.fuel < 20 ? PALETTE.red : PALETTE.cream);
-  });
+
+  // SECTOR MAP — the whole sector's progress in its own glass box.
+  const mm = { x: 820, y: SHOP.y + 9, w: 208, h: 66 };
+  glass(ctx, mm.x, mm.y, mm.w, mm.h, PALETTE.glassSoft, 9);
+  text(ctx, 'SECTOR MAP', mm.x + 10, mm.y + 15, SANS(9), PALETTE.gold);
+  text(ctx, `DISCOVERIES ${discoveryCount(state)} / ${ECON.targetDiscoveries}`, mm.x + mm.w - 10, mm.y + 15, SANS(9), PALETTE.cream, 'right');
+  const ship = state.ship;
+  for (const site of state.sector.sites) {
+    const mx = mm.x + 10 + ((site.x - CHART.x) / CHART.w) * (mm.w - 20);
+    const my = mm.y + 24 + ((site.y - CHART.y) / CHART.h) * (mm.h - 32);
+    ctx.fillStyle = site.swallowed ? '#3A2A5C' : site.landed ? PALETTE.green : site.scanned ? PALETTE.cyan : site.type === 'cradle' ? PALETTE.gold : PALETTE.road;
+    ctx.beginPath(); ctx.arc(mx, my, site.type === 'cradle' ? 3.6 : 2.3, 0, Math.PI * 2); ctx.fill();
+  }
+  const mfx = mm.x + 10 + ((frontXAt(state.sector, state.day, ship.y) - CHART.x) / CHART.w) * (mm.w - 20);
+  if (mfx > mm.x + 4) {
+    ctx.strokeStyle = 'rgba(190, 130, 255, 0.9)';
+    ctx.lineWidth = 2;
+    const fx = Math.min(mfx, mm.x + mm.w - 4);
+    ctx.beginPath(); ctx.moveTo(fx, mm.y + 21); ctx.lineTo(fx, mm.y + mm.h - 5); ctx.stroke();
+  }
+  const sx = mm.x + 10 + ((ship.x - CHART.x) / CHART.w) * (mm.w - 20);
+  const sy = mm.y + 24 + ((ship.y - CHART.y) / CHART.h) * (mm.h - 32);
+  ctx.fillStyle = PALETTE.hero;
+  ctx.beginPath(); ctx.arc(sx, sy, 3.2, 0, Math.PI * 2); ctx.fill();
+
+  // THE STORM — the pressure box: the front's state, the standing sites,
+  // and a bar that fills as the front crosses the sector.
+  const sb = { x: 1040, y: SHOP.y + 9, w: 232, h: 66 };
+  const lvl = stormLevel(state);
+  const standing = sitesStanding(state.sector);
+  glass(ctx, sb.x, sb.y, sb.w, sb.h, lvl >= 2 ? PALETTE.red : 'rgba(190,130,255,0.65)', 9);
+  if (lvl >= 2) { ctx.fillStyle = 'rgba(255, 90, 78, 0.10)'; ctx.fillRect(sb.x + 1, sb.y + 1, sb.w - 2, sb.h - 2); }
+  text(ctx, 'THE STORM', sb.x + 12, sb.y + 20, SANS(12), lvl >= 2 ? PALETTE.red : '#CDA6FF');
+  text(ctx, lvl >= 2 ? 'AT YOUR HEELS' : lvl === 1 ? 'IN THE SECTOR' : 'STILL WEST', sb.x + sb.w - 12, sb.y + 20, SANS(10), lvl >= 2 ? PALETTE.red : PALETTE.cream, 'right');
+  text(ctx, `${standing}/12 SITES STAND · DAY ${state.day} / ${ECON.dayLimit}`, sb.x + 12, sb.y + 38, SANS(9), PALETTE.road);
+  const cover = Math.max(0, Math.min(1, (frontXAt(state.sector, state.day, ship.y) - CHART.x) / CHART.w));
+  ctx.fillStyle = '#041A38';
+  ctx.fillRect(sb.x + 12, sb.y + 47, sb.w - 24, 8);
+  ctx.fillStyle = lvl >= 2 ? PALETTE.red : '#A678F0';
+  ctx.fillRect(sb.x + 12, sb.y + 47, (sb.w - 24) * cover, 8);
+  ctx.strokeStyle = 'rgba(190,130,255,0.5)';
+  ctx.strokeRect(sb.x + 12.5, sb.y + 47.5, sb.w - 25, 7);
 }
 
 // ---- discovery card (v-next) --------------------------------------------------

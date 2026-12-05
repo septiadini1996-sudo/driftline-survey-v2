@@ -31,7 +31,8 @@ what you found.
   ship or the route.
 - **THE STORM.** A wall of weather eats the sector from the west, roughly one
   site a day. A swallowed site is gone, its route with it. The front is drawn
-  as weather, counted in the right panel, and heard before it is seen.
+  as weather, counted in the bottom bar's storm box beside the sector map,
+  and heard before it is seen.
 - **Surface mode.** Dock, then LAND (6 fuel) and drive the Kestrel rover over
   a painted surface. Surface finds pay more than orbit scans — a VEILED world
   landed on blind pays double, and its fog only lifts for a crew that drives
@@ -54,6 +55,12 @@ what you found.
   kind; file its discovery card to file the kind. The count rides the banner
   (`ATLAS n/32 MET · m FILED`), the full matrix opens from the NAVIGATE rail
   or the title screen, and the same matrix closes the end screen.
+- **A glass instrument frame.** The survey flies inside deep-blue glass
+  panels with cyan edges and gold for selection and action: a top bar with
+  the ship's numbers (science, fuel, day, score, the Atlas count, the wind),
+  site cards with painted faces on the NAVIGATE rail, the chosen world's
+  portrait, rewards and gold EXPLORE verb on the right, and the upgrades,
+  sector map and storm along the bottom.
 
 ## Play
 
