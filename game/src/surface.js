@@ -21,6 +21,58 @@ export const SURFACE_FINDS = {
 
 export const FIND_RARITY = ['COMMON', 'RARE', 'RARE', 'EPIC'];
 
+// Every find has its OWN icon — a silhouette you can tell apart in a still
+// frame (Cio, 5 Dec): a conch is not a re-tinted crystal. The kind is fixed
+// per find name, and its colours come from the world's theme below.
+export const FIND_ICONS = {
+  'Glass Coral Shard': 'coral',
+  'Tide-Pool Lens': 'lens',
+  'Reef Song Conch': 'conch',
+  'Sunken Survey Bell': 'divingbell',
+  'Obsidian Psalm': 'tablet',
+  'Cooling Vent Pearl': 'pearl',
+  'Basalt Choir Stone': 'monolith',
+  'Emberglass Flower': 'emberflower',
+  'Choir Ice Core': 'core',
+  'Frozen Bell': 'icebell',
+  'Singer’s Breath Crystal': 'breathcrystal',
+  'Deep Note Shard': 'noteshard',
+  'Sail-Leaf Cutting': 'leaf',
+  'Birdsong Seed Vault': 'seedvault',
+  'Root Chart Fragment': 'rootmap',
+  'Pollen Lantern': 'lantern',
+  'Cartographer’s Compass': 'compass',
+  'Sealed Star Atlas': 'atlas',
+  'Ghost Transponder': 'transponder',
+  'First Chart Plate': 'plate',
+  'Black Box Petal': 'blackbox',
+  'Crew Relic Casket': 'casket',
+  'Manifest Key': 'key',
+  'Signal Mirror': 'mirror',
+  'Reserve Cell': 'cell',
+  'Sealed Fuel Heart': 'fuelheart',
+  'Cold-Store Ampoule': 'ampoule',
+  'Pantry Reserve Drum': 'drum',
+  'Cradle Seed': 'cradleseed',
+  'First Light Shard': 'lightshard',
+  'Hearth Compass': 'hearth',
+  'Answering Stone': 'answeringstone',
+};
+
+// The surface's own colours per world type: the terrain band the rover
+// drives on, its lit rim, and the two tones its find icons are drawn in.
+// One light, eight grounds — a landing reads as its planet at a glance.
+export const SURFACE_THEMES = {
+  terran: { top: 'rgba(24, 110, 128, 0.88)', mid: '#0C4A5E', bottom: '#062A3E', rim: 'rgba(168, 240, 235, 0.8)', icon: '#5FE8DC', accent: '#FFD98A' },
+  ember: { top: 'rgba(96, 34, 14, 0.9)', mid: '#38120A', bottom: '#180604', rim: 'rgba(255, 138, 42, 0.85)', icon: '#FF8A2A', accent: '#FFE9A8' },
+  ice: { top: 'rgba(64, 120, 170, 0.88)', mid: '#1D4468', bottom: '#0A2038', rim: 'rgba(214, 246, 255, 0.9)', icon: '#AEEBFF', accent: '#FFFFFF' },
+  garden: { top: 'rgba(26, 96, 52, 0.88)', mid: '#0E4026', bottom: '#062315', rim: 'rgba(168, 255, 196, 0.8)', icon: '#7DEFA8', accent: '#FFE066' },
+  relic: { top: 'rgba(140, 96, 40, 0.88)', mid: '#6B421C', bottom: '#2E1C0A', rim: 'rgba(255, 220, 150, 0.85)', icon: '#FFCE7A', accent: '#FFF3D6' },
+  wreck: { top: 'rgba(110, 52, 36, 0.9)', mid: '#4E2418', bottom: '#22100A', rim: 'rgba(255, 170, 130, 0.8)', icon: '#FF9A6A', accent: '#D8DEE6' },
+  cache: { top: 'rgba(52, 74, 102, 0.9)', mid: '#24344A', bottom: '#0D1622', rim: 'rgba(170, 205, 240, 0.8)', icon: '#9CC4F0', accent: '#FFB84D' },
+  cradle: { top: 'rgba(150, 110, 70, 0.88)', mid: '#7A5A30', bottom: '#33240F', rim: 'rgba(255, 240, 200, 0.9)', icon: '#FFE9A8', accent: '#FFFFFF' },
+};
+
 /** Ground height (px above the surface floor) at world x — seeded, smooth. */
 export function groundH(surf, x) {
   return 26 + Math.sin(x * 0.004 + surf.seedPhase) * 16 + Math.sin(x * 0.013 + surf.seedPhase * 2) * 7;

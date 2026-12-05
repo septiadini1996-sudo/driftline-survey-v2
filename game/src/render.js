@@ -9,7 +9,7 @@ import { discoveryCount, RARITY } from './discoveries.js';
 import { ledgerLines } from './economy.js';
 import { jumpCost } from './physics.js';
 import { frontXAt, stormLevel, sitesStanding } from './storm.js';
-import { groundH, returnCost, atLander } from './surface.js';
+import { groundH, returnCost, atLander, SURFACE_THEMES, FIND_ICONS } from './surface.js';
 
 const PLANET_TYPES = ['terran', 'ember', 'ice', 'garden'];
 
@@ -760,9 +760,272 @@ export function drawDiscoveryCard(ctx, state) {
 // The painted surface fills the frame; the orbit furniture steps back to a
 // slim top strip. The numbers that matter never leave: fuel, distance out,
 // and the RETURN COST — the price of home, always on screen.
+
+// Every find is drawn as its OWN object — 32 finds, 32 silhouettes (a conch
+// is a conch, a key is a key), painted in the world's two theme tones with a
+// dark cut line, so the item reads at a glance in a still frame.
+function drawFindIcon(ctx, kind, x, y, s, theme, t) {
+  const M = theme.icon;
+  const A = theme.accent;
+  const D = 'rgba(3, 14, 28, 0.9)';
+  const u = s / 21;
+  ctx.save();
+  ctx.translate(x, y + Math.sin(t * 2.2 + x * 0.05) * 1.5);
+  ctx.lineWidth = 1.6 * u;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const fill = (c) => { ctx.fillStyle = c; ctx.fill(); };
+  const ring = (cx, cy, r, c, w = 1.6) => { ctx.strokeStyle = c; ctx.lineWidth = w * u; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); };
+  const dot = (cx, cy, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); };
+  const line = (x1, y1, x2, y2, c, w = 1.6) => { ctx.strokeStyle = c; ctx.lineWidth = w * u; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
+  switch (kind) {
+    case 'coral': // branching glass coral
+      ctx.strokeStyle = M; ctx.lineWidth = 3 * u;
+      ctx.beginPath(); ctx.moveTo(0, 16 * u); ctx.quadraticCurveTo(1 * u, 4 * u, 0, -4 * u); ctx.stroke();
+      ctx.lineWidth = 2.2 * u;
+      ctx.beginPath(); ctx.moveTo(0, 4 * u); ctx.quadraticCurveTo(-7 * u, 0, -10 * u, -8 * u); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(7 * u, -4 * u, 10 * u, -12 * u); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-1 * u, -4 * u); ctx.quadraticCurveTo(-3 * u, -10 * u, -2 * u, -15 * u); ctx.stroke();
+      dot(-10 * u, -9 * u, 2.4 * u, A); dot(10 * u, -13 * u, 2.4 * u, A); dot(-2 * u, -16 * u, 2.2 * u, A); dot(0, -5 * u, 2 * u, A);
+      line(-7 * u, 17 * u, 7 * u, 17 * u, A, 2.4);
+      break;
+    case 'lens': // tide-pool lens: glass disc in a brass ring on legs
+      ring(0, -2 * u, 12 * u, A, 2.6);
+      dot(0, -2 * u, 8.5 * u, M);
+      dot(-3 * u, -5 * u, 2.6 * u, '#FFFFFF');
+      line(-7 * u, 8 * u, -10 * u, 16 * u, A, 2.2); line(7 * u, 8 * u, 10 * u, 16 * u, A, 2.2);
+      break;
+    case 'conch': // spiral shell
+      ctx.strokeStyle = M; ctx.lineWidth = 2.4 * u;
+      ctx.beginPath(); ctx.arc(0, 0, 13 * u, 0.6, Math.PI * 1.95); ctx.stroke();
+      ctx.beginPath(); ctx.arc(1 * u, -1 * u, 8.5 * u, 0.9, Math.PI * 2.1); ctx.stroke();
+      ctx.beginPath(); ctx.arc(2 * u, -1 * u, 4 * u, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(10 * u, 6 * u); ctx.lineTo(17 * u, 13 * u); ctx.lineTo(6 * u, 12 * u); ctx.closePath(); fill(A);
+      break;
+    case 'divingbell': // sunken survey bell: dome + porthole
+      ctx.beginPath(); ctx.arc(0, 4 * u, 13 * u, Math.PI, 0); ctx.lineTo(13 * u, 12 * u); ctx.lineTo(-13 * u, 12 * u); ctx.closePath(); fill(M);
+      ctx.strokeStyle = D; ctx.stroke();
+      dot(0, 2 * u, 5 * u, D); dot(0, 2 * u, 3.2 * u, A);
+      line(-15 * u, 15 * u, 15 * u, 15 * u, A, 2.6);
+      dot(0, -13 * u, 2.4 * u, A);
+      break;
+    case 'tablet': // obsidian psalm tablet with glyphs
+      ctx.fillStyle = D; ctx.fillRect(-10 * u, -15 * u, 20 * u, 30 * u);
+      ctx.strokeStyle = M; ctx.lineWidth = 2 * u; ctx.strokeRect(-10 * u, -15 * u, 20 * u, 30 * u);
+      line(-5 * u, -8 * u, 5 * u, -8 * u, A, 1.8); line(-5 * u, -2 * u, 3 * u, -2 * u, A, 1.8); line(-5 * u, 4 * u, 5 * u, 4 * u, A, 1.8);
+      dot(0, 10 * u, 2 * u, M);
+      break;
+    case 'pearl': // vent pearl: glowing orb in a basalt cup
+      ctx.beginPath(); ctx.moveTo(-12 * u, 6 * u); ctx.lineTo(12 * u, 6 * u); ctx.lineTo(7 * u, 15 * u); ctx.lineTo(-7 * u, 15 * u); ctx.closePath(); fill(D);
+      ctx.strokeStyle = M; ctx.stroke();
+      dot(0, -3 * u, 9 * u, A); dot(-3 * u, -6 * u, 3 * u, '#FFFFFF');
+      line(-6 * u, -14 * u, -4 * u, -18 * u, M, 1.6); line(5 * u, -13 * u, 7 * u, -17 * u, M, 1.6);
+      break;
+    case 'monolith': // basalt choir stone with sound arcs
+      ctx.beginPath(); ctx.moveTo(-7 * u, 16 * u); ctx.lineTo(-7 * u, -8 * u); ctx.quadraticCurveTo(0, -17 * u, 7 * u, -8 * u); ctx.lineTo(7 * u, 16 * u); ctx.closePath(); fill(M);
+      ctx.strokeStyle = D; ctx.stroke();
+      line(0, -10 * u, 0, 10 * u, D, 1.6);
+      ctx.strokeStyle = A; ctx.lineWidth = 1.8 * u;
+      ctx.beginPath(); ctx.arc(0, -2 * u, 13 * u, -0.7, 0.7); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -2 * u, 18 * u, -0.6, 0.6); ctx.stroke();
+      break;
+    case 'emberflower': // emberglass flower: flame petals
+      line(0, 16 * u, 0, 4 * u, M, 2.4);
+      for (let i = -1; i <= 1; i += 1) {
+        ctx.save(); ctx.translate(i * 6 * u, -2 * u); ctx.rotate(i * 0.5);
+        ctx.beginPath(); ctx.moveTo(0, 4 * u); ctx.quadraticCurveTo(5 * u, -4 * u, 0, -13 * u); ctx.quadraticCurveTo(-5 * u, -4 * u, 0, 4 * u); fill(i === 0 ? A : M);
+        ctx.restore();
+      }
+      dot(0, 0, 3 * u, D);
+      line(-8 * u, 12 * u, 0, 8 * u, M, 2);
+      break;
+    case 'core': // ice core sample cylinder
+      ctx.fillStyle = M; ctx.fillRect(-6 * u, -14 * u, 12 * u, 28 * u);
+      ctx.beginPath(); ctx.ellipse(0, -14 * u, 6 * u, 2.6 * u, 0, 0, Math.PI * 2); fill(A);
+      ctx.strokeStyle = D; ctx.lineWidth = 1.4 * u; ctx.strokeRect(-6 * u, -14 * u, 12 * u, 28 * u);
+      line(-6 * u, -5 * u, 6 * u, -5 * u, D, 1.4); line(-6 * u, 4 * u, 6 * u, 4 * u, D, 1.4);
+      dot(0, 9 * u, 2 * u, A);
+      break;
+    case 'icebell': // frozen bell, faceted
+      ctx.beginPath(); ctx.moveTo(0, -14 * u); ctx.lineTo(6 * u, -6 * u); ctx.lineTo(9 * u, 8 * u); ctx.lineTo(12 * u, 12 * u); ctx.lineTo(-12 * u, 12 * u); ctx.lineTo(-9 * u, 8 * u); ctx.lineTo(-6 * u, -6 * u); ctx.closePath(); fill(M);
+      ctx.strokeStyle = A; ctx.lineWidth = 1.4 * u; ctx.stroke();
+      line(0, -14 * u, 0, 12 * u, A, 1.2); line(-6 * u, -6 * u, 6 * u, -6 * u, A, 1.2);
+      dot(0, 16 * u, 2.6 * u, A);
+      break;
+    case 'breathcrystal': // cluster of thin breath crystals
+      for (const [dx, h, lean] of [[-8, 18, -0.16], [0, 26, 0], [8, 15, 0.2]]) {
+        ctx.save(); ctx.translate(dx * u, 15 * u); ctx.rotate(lean);
+        ctx.beginPath(); ctx.moveTo(-3.4 * u, 0); ctx.lineTo(0, -h * u); ctx.lineTo(3.4 * u, 0); ctx.closePath(); fill(M);
+        ctx.restore();
+      }
+      line(-11 * u, 16 * u, 11 * u, 16 * u, A, 2.2);
+      dot(0, -12 * u, 1.8 * u, '#FFFFFF');
+      break;
+    case 'noteshard': // deep note shard with sounding bands
+      ctx.save(); ctx.rotate(0.5);
+      ctx.beginPath(); ctx.moveTo(-4 * u, 14 * u); ctx.lineTo(0, -16 * u); ctx.lineTo(5 * u, 10 * u); ctx.lineTo(2 * u, 15 * u); ctx.closePath(); fill(M);
+      ctx.restore();
+      ring(-4 * u, 2 * u, 3.4 * u, A, 1.8); ring(3 * u, -6 * u, 3 * u, A, 1.6);
+      dot(8 * u, 8 * u, 2 * u, A);
+      break;
+    case 'leaf': // sail-leaf cutting
+      ctx.beginPath(); ctx.moveTo(0, 16 * u); ctx.quadraticCurveTo(16 * u, 2 * u, 4 * u, -16 * u); ctx.quadraticCurveTo(-12 * u, -6 * u, 0, 16 * u); fill(M);
+      ctx.strokeStyle = D; ctx.lineWidth = 1.4 * u;
+      ctx.beginPath(); ctx.moveTo(0, 16 * u); ctx.quadraticCurveTo(2 * u, 0, 4 * u, -16 * u); ctx.stroke();
+      line(0, 16 * u, -2 * u, 20 * u, A, 2.2);
+      break;
+    case 'seedvault': // birdsong seed vault: ribbed pod
+      ctx.beginPath(); ctx.ellipse(0, 2 * u, 10 * u, 14 * u, 0, 0, Math.PI * 2); fill(M);
+      ctx.strokeStyle = D; ctx.lineWidth = 1.4 * u;
+      ctx.beginPath(); ctx.ellipse(0, 2 * u, 5 * u, 13 * u, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -12 * u); ctx.quadraticCurveTo(4 * u, -18 * u, 9 * u, -17 * u); ctx.strokeStyle = A; ctx.lineWidth = 2 * u; ctx.stroke();
+      dot(9 * u, -17 * u, 2.4 * u, A);
+      dot(-4 * u, 4 * u, 1.6 * u, D); dot(4 * u, 8 * u, 1.6 * u, D);
+      break;
+    case 'rootmap': // root chart fragment: torn plate, root lines
+      ctx.save(); ctx.rotate(-0.14);
+      ctx.fillStyle = A; ctx.fillRect(-12 * u, -11 * u, 24 * u, 22 * u);
+      ctx.strokeStyle = D; ctx.lineWidth = 1.6 * u; ctx.strokeRect(-12 * u, -11 * u, 24 * u, 22 * u);
+      ctx.strokeStyle = M; ctx.lineWidth = 1.6 * u;
+      ctx.beginPath(); ctx.moveTo(-8 * u, -6 * u); ctx.lineTo(0, 0); ctx.lineTo(7 * u, -5 * u); ctx.moveTo(0, 0); ctx.lineTo(-2 * u, 7 * u); ctx.moveTo(0, 0); ctx.lineTo(8 * u, 5 * u); ctx.stroke();
+      ctx.restore();
+      dot(0, 0, 2 * u, D);
+      break;
+    case 'lantern': // pollen lantern
+      line(0, -18 * u, 0, -12 * u, A, 2);
+      ctx.beginPath(); ctx.moveTo(-8 * u, -12 * u); ctx.lineTo(8 * u, -12 * u); ctx.lineTo(10 * u, 8 * u); ctx.lineTo(-10 * u, 8 * u); ctx.closePath(); fill(M);
+      ctx.strokeStyle = D; ctx.stroke();
+      dot(0, -2 * u, 4.6 * u, A); dot(0, -2 * u, 8 * u, 'rgba(255,255,255,0.18)');
+      line(-6 * u, 12 * u, -6 * u, 16 * u, A, 1.8); line(0, 12 * u, 0, 17 * u, A, 1.8); line(6 * u, 12 * u, 6 * u, 16 * u, A, 1.8);
+      line(-10 * u, 8 * u, 10 * u, 8 * u, D, 2);
+      break;
+    case 'compass': // cartographer's compass
+      ring(0, 0, 14 * u, A, 2.4);
+      ring(0, 0, 10.5 * u, M, 1.2);
+      ctx.beginPath(); ctx.moveTo(0, -9 * u); ctx.lineTo(3.4 * u, 0); ctx.lineTo(0, 9 * u); ctx.lineTo(-3.4 * u, 0); ctx.closePath(); fill(M);
+      ctx.beginPath(); ctx.moveTo(0, -9 * u); ctx.lineTo(3.4 * u, 0); ctx.lineTo(0, 0); ctx.closePath(); fill(A);
+      dot(0, 0, 2 * u, D);
+      break;
+    case 'atlas': // sealed star atlas: a book with a star seal
+      ctx.fillStyle = M; ctx.fillRect(-13 * u, -11 * u, 26 * u, 22 * u);
+      ctx.strokeStyle = D; ctx.lineWidth = 1.6 * u; ctx.strokeRect(-13 * u, -11 * u, 26 * u, 22 * u);
+      line(0, -11 * u, 0, 11 * u, D, 1.6);
+      dot(-6 * u, -4 * u, 1.6 * u, A); dot(6 * u, 3 * u, 1.6 * u, A); dot(-5 * u, 5 * u, 1.3 * u, A);
+      ctx.save(); ctx.translate(6 * u, -5 * u); ctx.fillStyle = A;
+      ctx.beginPath(); for (let i = 0; i < 5; i += 1) { const a = -Math.PI / 2 + i * (Math.PI * 4 / 5); ctx.lineTo(Math.cos(a) * 4 * u, Math.sin(a) * 4 * u); } ctx.closePath(); ctx.fill(); ctx.restore();
+      break;
+    case 'transponder': // ghost transponder: mast and dish
+      line(0, 16 * u, 0, -6 * u, M, 2.6);
+      line(-7 * u, 16 * u, 7 * u, 16 * u, M, 2.4);
+      ctx.beginPath(); ctx.arc(0, -8 * u, 7 * u, Math.PI * 0.75, Math.PI * 1.9); ctx.strokeStyle = A; ctx.lineWidth = 2.2 * u; ctx.stroke();
+      ctx.strokeStyle = M; ctx.lineWidth = 1.8 * u;
+      ctx.beginPath(); ctx.arc(0, -4 * u, 12 * u, -1.2, -0.3); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -4 * u, 17 * u, -1.15, -0.4); ctx.stroke();
+      dot(0, -6 * u, 2.4 * u, A);
+      break;
+    case 'plate': // first chart plate: engraved disc
+      ring(0, 0, 14 * u, M, 3);
+      ring(0, 0, 8 * u, A, 1.4);
+      dot(0, 0, 2.4 * u, A);
+      for (let i = 0; i < 6; i += 1) { const a = i * Math.PI / 3; dot(Math.cos(a) * 11 * u, Math.sin(a) * 11 * u, 1.4 * u, A); }
+      line(-8 * u, 0, -4 * u, 0, A, 1.2); line(4 * u, 0, 8 * u, 0, A, 1.2);
+      break;
+    case 'blackbox': // black box petal: flight recorder
+      ctx.fillStyle = '#E8641E'; ctx.fillRect(-12 * u, -9 * u, 24 * u, 18 * u);
+      ctx.strokeStyle = D; ctx.lineWidth = 2 * u; ctx.strokeRect(-12 * u, -9 * u, 24 * u, 18 * u);
+      ctx.fillStyle = D; ctx.fillRect(-7 * u, -5 * u, 14 * u, 10 * u);
+      dot(0, 0, 2.6 * u, '#FF3B30');
+      line(-12 * u, -13 * u, 12 * u, -13 * u, M, 2);
+      break;
+    case 'casket': // crew relic casket
+      ctx.fillStyle = M; ctx.fillRect(-13 * u, -2 * u, 26 * u, 13 * u);
+      ctx.beginPath(); ctx.arc(0, -2 * u, 13 * u, Math.PI, 0); ctx.closePath(); fill(M);
+      ctx.strokeStyle = D; ctx.lineWidth = 1.6 * u; ctx.strokeRect(-13 * u, -2 * u, 26 * u, 13 * u);
+      line(-13 * u, -2 * u, 13 * u, -2 * u, A, 2.2);
+      ctx.save(); ctx.translate(0, 4 * u); ctx.rotate(Math.PI / 4); ctx.fillStyle = A; ctx.fillRect(-3 * u, -3 * u, 6 * u, 6 * u); ctx.restore();
+      break;
+    case 'key': // manifest key
+      ring(-7 * u, -7 * u, 6.5 * u, A, 2.6);
+      line(-3 * u, -3 * u, 11 * u, 11 * u, A, 3);
+      line(7 * u, 7 * u, 12 * u, 3 * u, A, 2.6); line(11 * u, 11 * u, 15 * u, 7 * u, A, 2.6);
+      dot(-7 * u, -7 * u, 2 * u, M);
+      break;
+    case 'mirror': // signal mirror: oval on a handle
+      ctx.beginPath(); ctx.ellipse(0, -5 * u, 9 * u, 12 * u, 0, 0, Math.PI * 2); fill(M);
+      ctx.strokeStyle = A; ctx.lineWidth = 2.2 * u; ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.8 * u;
+      ctx.beginPath(); ctx.moveTo(-4 * u, -11 * u); ctx.lineTo(2 * u, 1 * u); ctx.stroke();
+      line(0, 7 * u, 0, 16 * u, A, 3);
+      break;
+    case 'cell': // reserve cell: charge canister
+      ctx.fillStyle = M; ctx.fillRect(-8 * u, -10 * u, 16 * u, 24 * u);
+      ctx.fillStyle = A; ctx.fillRect(-4 * u, -15 * u, 8 * u, 5 * u);
+      ctx.strokeStyle = D; ctx.lineWidth = 1.6 * u; ctx.strokeRect(-8 * u, -10 * u, 16 * u, 24 * u);
+      ctx.beginPath(); ctx.moveTo(2 * u, -6 * u); ctx.lineTo(-3 * u, 2 * u); ctx.lineTo(1 * u, 2 * u); ctx.lineTo(-2 * u, 10 * u); ctx.lineTo(4 * u, 0); ctx.lineTo(0, 0); ctx.closePath(); fill(A);
+      break;
+    case 'fuelheart': // sealed fuel heart: canister with a heart
+      ctx.beginPath(); ctx.moveTo(-9 * u, -12 * u); ctx.lineTo(9 * u, -12 * u); ctx.lineTo(11 * u, 12 * u); ctx.lineTo(-11 * u, 12 * u); ctx.closePath(); fill(M);
+      ctx.strokeStyle = D; ctx.lineWidth = 1.6 * u; ctx.stroke();
+      line(-5 * u, -16 * u, 5 * u, -16 * u, A, 3);
+      ctx.fillStyle = '#FF5A4D';
+      ctx.beginPath(); ctx.moveTo(0, 8 * u); ctx.bezierCurveTo(-9 * u, 0, -6 * u, -8 * u, 0, -4 * u); ctx.bezierCurveTo(6 * u, -8 * u, 9 * u, 0, 0, 8 * u); ctx.fill();
+      break;
+    case 'ampoule': // cold-store ampoule: glass vial
+      ctx.fillStyle = 'rgba(220,245,255,0.35)'; ctx.fillRect(-3.4 * u, -15 * u, 6.8 * u, 8 * u);
+      ctx.beginPath(); ctx.ellipse(0, 5 * u, 8 * u, 10 * u, 0, 0, Math.PI * 2); fill('rgba(220,245,255,0.35)');
+      ctx.strokeStyle = A; ctx.lineWidth = 1.8 * u;
+      ctx.beginPath(); ctx.ellipse(0, 5 * u, 8 * u, 10 * u, 0, 0, Math.PI * 2); ctx.stroke();
+      line(-3.4 * u, -15 * u, 3.4 * u, -15 * u, A, 2.4);
+      ctx.beginPath(); ctx.ellipse(0, 8 * u, 6 * u, 6.4 * u, 0, 0, Math.PI); fill(M);
+      dot(-2 * u, 2 * u, 1.6 * u, '#FFFFFF');
+      break;
+    case 'drum': // pantry reserve drum
+      ctx.beginPath(); ctx.ellipse(0, -12 * u, 10 * u, 3.4 * u, 0, 0, Math.PI * 2); fill(A);
+      ctx.fillStyle = M; ctx.fillRect(-10 * u, -12 * u, 20 * u, 24 * u);
+      ctx.beginPath(); ctx.ellipse(0, 12 * u, 10 * u, 3.4 * u, 0, 0, Math.PI); fill(M);
+      ctx.strokeStyle = D; ctx.lineWidth = 1.6 * u;
+      line(-10 * u, -4 * u, 10 * u, -4 * u, D, 2); line(-10 * u, 5 * u, 10 * u, 5 * u, D, 2);
+      dot(0, -12 * u, 1.8 * u, D);
+      break;
+    case 'cradleseed': // cradle seed: glowing egg in a nest
+      ctx.strokeStyle = M; ctx.lineWidth = 2.2 * u;
+      ctx.beginPath(); ctx.arc(0, 8 * u, 12 * u, 0.25, Math.PI - 0.25); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 10 * u, 8 * u, 0.4, Math.PI - 0.4); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, -2 * u, 7 * u, 9.5 * u, 0, 0, Math.PI * 2); fill(A);
+      dot(-2 * u, -5 * u, 2.2 * u, '#FFFFFF');
+      dot(-13 * u, -8 * u, 1.6 * u, A); dot(13 * u, -11 * u, 1.6 * u, A); dot(9 * u, -16 * u, 1.3 * u, A);
+      break;
+    case 'lightshard': // first light shard: radiant crystal
+      ctx.beginPath(); ctx.moveTo(0, -17 * u); ctx.lineTo(6 * u, -2 * u); ctx.lineTo(3 * u, 14 * u); ctx.lineTo(-3 * u, 14 * u); ctx.lineTo(-6 * u, -2 * u); ctx.closePath(); fill(A);
+      ctx.strokeStyle = M; ctx.lineWidth = 1.4 * u; ctx.stroke();
+      line(0, -17 * u, 0, 14 * u, M, 1.2);
+      ctx.strokeStyle = A; ctx.lineWidth = 1.8 * u;
+      for (const [dx, dy] of [[-13, -10], [13, -10], [-15, 2], [15, 2]]) { ctx.beginPath(); ctx.moveTo(dx * u * 0.7, dy * u * 0.7); ctx.lineTo(dx * u, dy * u); ctx.stroke(); }
+      break;
+    case 'hearth': // hearth compass: flame in a ring stand
+      ring(0, 1 * u, 12 * u, A, 2.2);
+      line(-8 * u, 16 * u, 8 * u, 16 * u, A, 2.4);
+      ctx.beginPath(); ctx.moveTo(0, 9 * u); ctx.quadraticCurveTo(6 * u, 2 * u, 3 * u, -6 * u); ctx.quadraticCurveTo(1 * u, -3 * u, 0, -9 * u); ctx.quadraticCurveTo(-5 * u, -2 * u, -3 * u, 4 * u); ctx.quadraticCurveTo(-2 * u, 8 * u, 0, 9 * u); fill('#FF7A2A');
+      dot(0, 5 * u, 2.2 * u, '#FFE9A8');
+      break;
+    case 'answeringstone': // answering stone: monolith that rings back
+      ctx.beginPath(); ctx.moveTo(-6 * u, 15 * u); ctx.lineTo(-6 * u, -9 * u); ctx.quadraticCurveTo(0, -15 * u, 6 * u, -9 * u); ctx.lineTo(6 * u, 15 * u); ctx.closePath(); fill(M);
+      ctx.strokeStyle = D; ctx.stroke();
+      ring(0, -3 * u, 3 * u, A, 1.6);
+      ctx.strokeStyle = A; ctx.lineWidth = 1.7 * u;
+      ctx.beginPath(); ctx.arc(0, -3 * u, 12 * u, -0.8, 0.8); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -3 * u, 17 * u, -0.7, 0.7); ctx.stroke();
+      break;
+    default: // fallback: a plain shard
+      ctx.beginPath(); ctx.moveTo(0, -14 * u); ctx.lineTo(6 * u, 6 * u); ctx.lineTo(0, 14 * u); ctx.lineTo(-6 * u, 6 * u); ctx.closePath(); fill(M);
+  }
+  ctx.restore();
+}
+
 export function drawSurface(ctx, state) {
   const surf = state.surface;
-  const land = sprite('land');
+  const theme = SURFACE_THEMES[surf.siteType] || SURFACE_THEMES.terran;
+  const land = sprite(`land-${surf.siteType}`) || sprite('land');
   const camX = Math.max(0, Math.min(SURFACE.worldW - VIEW.width, surf.rover.x - VIEW.width * 0.38));
   // Painted backdrop, full-bleed behind the HUD too, parallax on the drive.
   if (land) {
@@ -793,12 +1056,12 @@ export function drawSurface(ctx, state) {
   ctx.lineTo(VIEW.width + 4, VIEW.height);
   ctx.closePath();
   const tg = ctx.createLinearGradient(0, floorY - 90, 0, VIEW.height);
-  tg.addColorStop(0, 'rgba(20, 69, 126, 0.88)');
-  tg.addColorStop(0.25, '#0A2E5C');
-  tg.addColorStop(1, '#041A38');
+  tg.addColorStop(0, theme.top);
+  tg.addColorStop(0.25, theme.mid);
+  tg.addColorStop(1, theme.bottom);
   ctx.fillStyle = tg;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(217, 242, 251, 0.75)';
+  ctx.strokeStyle = theme.rim;
   ctx.lineWidth = 2.5;
   ctx.beginPath();
   for (let sx = -4; sx <= VIEW.width + 8; sx += 8) {
@@ -806,12 +1069,23 @@ export function drawSurface(ctx, state) {
     if (sx === -4) ctx.moveTo(sx, yy); else ctx.lineTo(sx, yy);
   }
   ctx.stroke();
-  // Crystal glints seeded along the ground.
+  // Ground glints in the world's own tone, seeded along the ground.
   for (let i = 0; i < 16; i += 1) {
     const wx = i * 143 + 60;
     const sx = wx - camX;
     if (sx < -30 || sx > VIEW.width + 30) continue;
-    drawSprite(ctx, 'ice', sx, gy(wx) - 10, 22 + (i % 3) * 7, 0);
+    const gs = 5 + (i % 3) * 2;
+    const tw = 0.55 + 0.45 * Math.sin(state.time * 2.4 + i * 1.7);
+    ctx.save();
+    ctx.globalAlpha = tw;
+    ctx.translate(sx, gy(wx) - 8);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = theme.icon;
+    ctx.fillRect(-gs / 2, -gs / 2, gs, gs);
+    ctx.rotate(-Math.PI / 4);
+    ctx.fillRect(-0.8, -gs * 1.1, 1.6, gs * 2.2);
+    ctx.fillRect(-gs * 1.1, -0.8, gs * 2.2, 1.6);
+    ctx.restore();
   }
 
   // The lander, parked where the rover came down.
@@ -831,7 +1105,8 @@ export function drawSurface(ctx, state) {
     ctx.strokeStyle = (RARITY[f.rarity] || RARITY.COMMON).color;
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(sx, fy - 26, 24 + pulse, 0, Math.PI * 2); ctx.stroke();
-    drawSprite(ctx, 'ice', sx, fy - 26, 42, 0);
+    // Each find is its own object (FIND_ICONS), drawn in the world's tones.
+    drawFindIcon(ctx, FIND_ICONS[f.name] || 'lightshard', sx, fy - 26, 21, theme, state.time);
     text(ctx, f.name.toUpperCase(), sx, fy + 16, SANS(9), PALETTE.cream, 'center');
     text(ctx, `${f.science} SCI`, sx, fy + 29, SANS(9), PALETTE.gold, 'center');
   }

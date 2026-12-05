@@ -200,6 +200,31 @@ export function stageShot(state, name) {
     };
     return;
   }
+  if (name.startsWith('surface-')) {
+    // Verification staging (not a dossier frame): down on a world of the
+    // named type, so each planet's own surface can be checked side by side.
+    // 'surface-veiled' lands on a garden world UNSCANNED — fog still lifting.
+    const want = name.slice('surface-'.length);
+    const veiled = want === 'veiled';
+    const site = veiled
+      ? state.sector.sites.find((s) => s.type === 'garden')
+      : state.sector.sites.find((s) => s.type === want) || state.sector.sites[0];
+    if (!inScanRange(state, site)) jumpTo(state, site);
+    if (!veiled) scanSite(state, site);
+    if (!inDockRange(state.ship, site)) jumpTo(state, site);
+    dockAt(state, site);
+    state.fuel = 64;
+    state.surface = makeSurface(state, site);
+    for (let i = 0; i < 130; i += 1) {
+      stepSurface(state, state.surface, { right: true }, 1 / 30);
+      collectAt(state, state.surface);
+    }
+    state.card = null;
+    state.decision = null;
+    state.flash = 0;
+    state.day = 9;
+    return;
+  }
   if (name === 'surface') {
     // Verification staging (not a dossier frame): down on the home world,
     // rover out on the painted ground, one find already in the casket.

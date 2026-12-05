@@ -20,6 +20,16 @@ export const SPRITE_FILES = {
   veiled4: 'assets/veiled4.png',
   rover: 'assets/rover.png',
   land: 'assets/land.jpg',
+  // One painted surface per world type (v-next fix: every landing looks like
+  // its own planet). 'land' above stays as the fallback if one fails to load.
+  'land-terran': 'assets/land-terran.jpg',
+  'land-ember': 'assets/land-ember.jpg',
+  'land-ice': 'assets/land-ice.jpg',
+  'land-garden': 'assets/land-garden.jpg',
+  'land-relic': 'assets/land-relic.jpg',
+  'land-wreck': 'assets/land-wreck.jpg',
+  'land-cache': 'assets/land-cache.jpg',
+  'land-cradle': 'assets/land-cradle.jpg',
 };
 
 const images = {};
