@@ -15,6 +15,16 @@ import { kindsMet, kindsFiled, FAMILIES, FAMILY_LABEL, FORM_LABEL, kindKey } fro
 
 const PLANET_TYPES = ['terran', 'ember', 'ice', 'garden'];
 
+// Genuine touch device, probed once at load: a coarse primary pointer,
+// a touch event surface, or hardware touch points. The surface drive
+// pads are drawn only when this is true, so desktop play and every
+// screenshot stay clean while a real tablet keeps its pads.
+const HAS_TOUCH = (typeof window !== 'undefined') && (
+  (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+  || ('ontouchstart' in window)
+  || ((typeof navigator !== 'undefined' ? navigator.maxTouchPoints : 0) | 0) > 0
+);
+
 const FONT = (px, bold = true) => `${bold ? '700 ' : ''}${px}px Georgia, 'Times New Roman', serif`;
 const SANS = (px, bold = true) => `${bold ? '700 ' : ''}${px}px Verdana, Geneva, sans-serif`;
 
@@ -2103,9 +2113,11 @@ export function drawSurface(ctx, state) {
   text(ctx, `FUEL ${Math.floor(state.fuel)}`, 800, by + 24, SANS(13), state.fuel < 15 ? PALETTE.red : PALETTE.cream);
   text(ctx, 'A / D OR ◀ ▶ TO DRIVE', 800, by + 44, SANS(10), PALETTE.road);
   button(ctx, state, 'liftoff', 1010, by + 12, 250, 40, atLander(surf) ? 'LIFT OFF — RETURN TO ORBIT' : 'LIFT OFF — DRIVE HOME FIRST', { enabled: atLander(surf) });
-  // Touch drive pads.
-  button(ctx, state, 'tleft', 14, VIEW.height - 150, 76, 64, '◀', {});
-  button(ctx, state, 'tright', VIEW.width - 90, VIEW.height - 150, 76, 64, '▶', {});
+  // Touch drive pads — touch devices only (see HAS_TOUCH above).
+  if (HAS_TOUCH) {
+    button(ctx, state, 'tleft', 14, VIEW.height - 150, 76, 64, '◀', {});
+    button(ctx, state, 'tright', VIEW.width - 90, VIEW.height - 150, 76, 64, '▶', {});
+  }
   if (state.card) drawDiscoveryCard(ctx, state);
   if (state.flash > 0) {
     ctx.fillStyle = `rgba(245, 198, 29, ${state.flash * 0.25})`;
