@@ -1,41 +1,46 @@
 // DRIFTLINE — chart.js
-// Builds the survey sector from a seed: 24 painted sites on a loose grid across
+// Builds the survey sector from a seed: 48 painted sites on a loose grid across
 // the WORLD (bigger than the chart viewport — the camera pans), THE CRADLE
 // always at the far edge, plus the solar wind for the day.
 import { WORLD, SITE_TYPES, RING_MULT } from './config.js';
 import { makeRng } from './random.js';
 
 const SITE_NAMES = {
-  terran: ['VEY', 'TALOS', 'MERIDIAN', 'AURELIA'],
-  ember: ['CINDRA', 'PYRE', 'BRIMSTONE'],
-  ice: ['HALCYON', 'FROSTBITE', 'WINTERDEEP'],
-  garden: ['EDENFALL', 'VERDANT', 'LOOMFIELD'],
-  relic: ['THE RELIC', 'OLD LIGHT', 'FIRST SPIRE'],
-  wreck: ['HOLLOW KESTREL', 'SILENT ARGENT', 'PALE CINDER'],
-  cache: ['DEPOT NINE', 'THE PANTRY', 'RESERVE ONE', 'COLD VAULT'],
+  terran: ['VEY', 'TALOS', 'MERIDIAN', 'AURELIA', 'SOLACE', 'ORISON', 'TESSERA'],
+  ember: ['CINDRA', 'PYRE', 'BRIMSTONE', 'ASHFALL', 'THE FORGE', 'SCORIA', 'KINDLEDEEP'],
+  ice: ['HALCYON', 'FROSTBITE', 'WINTERDEEP', 'SLEET', 'RIMEHEART', 'COLDSLEEP', 'AURORAFALL'],
+  garden: ['EDENFALL', 'VERDANT', 'LOOMFIELD', 'FERNHOLLOW', 'POLLENSEA', 'THE ORCHARD'],
+  relic: ['THE RELIC', 'OLD LIGHT', 'FIRST SPIRE', 'THE ARCHIVE', 'PILGRIM POST', 'ECHO TOWER'],
+  wreck: ['HOLLOW KESTREL', 'SILENT ARGENT', 'PALE CINDER', 'DROWNED COMET', 'THE WIDOW', 'RUST PSALM', 'GRAVE ORBIT'],
+  cache: ['DEPOT NINE', 'THE PANTRY', 'RESERVE ONE', 'COLD VAULT', 'DEPOT TWELVE', 'LAST RESERVE', 'THE LARDER'],
   cradle: ['THE CRADLE'],
 };
 
 // Loose grid slots (fractions of the site corridor), jittered by the seed.
 // The corridor spans the WORLD with a margin on every side: the worlds stand
-// spread wide across a sector twice the chart's width, so the run between
-// planets is a real voyage and the camera travels with the ship.
-// 24 worlds now (v-next+ scale, after the CINDER ATLAS frame): the eight
-// types are interleaved through the grid so every distance band — every
-// ring — holds a mix of worlds, with a cache and a relic in the home band.
+// spread wide across the whole sector, so the run between planets is a real
+// voyage and the camera travels with the ship.
+// 48 worlds now (the R3 scale package): an 8 x 6 grid, the eight types
+// interleaved through it so every distance band — every ring — holds a mix
+// of worlds, with a cache and a relic in the home band. The first 24 sites
+// keep the names they always had; the new worlds extend each family's roll.
 const CORRIDOR = { x: WORLD.x + 150, w: WORLD.w - 300 };
 const SLOTS = [
-  [0.16, 0.14], [0.30, 0.10], [0.44, 0.16], [0.58, 0.10], [0.72, 0.15], [0.86, 0.10],
-  [0.20, 0.40], [0.34, 0.36], [0.48, 0.42], [0.62, 0.36], [0.76, 0.41], [0.90, 0.36],
-  [0.16, 0.64], [0.30, 0.60], [0.44, 0.66], [0.58, 0.60], [0.72, 0.65], [0.86, 0.58],
-  [0.22, 0.86], [0.38, 0.90], [0.54, 0.85], [0.68, 0.90], [0.82, 0.84], [0.93, 0.66],
+  [0.07, 0.10], [0.19, 0.07], [0.31, 0.11], [0.43, 0.07], [0.55, 0.11], [0.67, 0.07], [0.79, 0.11], [0.91, 0.08],
+  [0.10, 0.27], [0.22, 0.24], [0.34, 0.28], [0.46, 0.24], [0.58, 0.28], [0.70, 0.24], [0.82, 0.28], [0.94, 0.25],
+  [0.07, 0.44], [0.19, 0.41], [0.31, 0.45], [0.43, 0.41], [0.55, 0.45], [0.67, 0.41], [0.79, 0.45], [0.91, 0.42],
+  [0.10, 0.61], [0.22, 0.58], [0.34, 0.62], [0.46, 0.58], [0.58, 0.62], [0.70, 0.58], [0.82, 0.62], [0.94, 0.59],
+  [0.07, 0.78], [0.19, 0.75], [0.31, 0.79], [0.43, 0.75], [0.55, 0.79], [0.67, 0.75], [0.79, 0.79], [0.91, 0.76],
+  [0.10, 0.93], [0.22, 0.90], [0.34, 0.94], [0.46, 0.90], [0.58, 0.94], [0.70, 0.90], [0.82, 0.93], [0.95, 0.68],
 ];
 
 const TYPE_ORDER = [
-  'terran', 'cache', 'ice', 'ember', 'garden', 'relic',
-  'garden', 'terran', 'wreck', 'cache', 'ice', 'ember',
-  'ember', 'relic', 'terran', 'ice', 'wreck', 'cache',
-  'cache', 'garden', 'relic', 'terran', 'wreck', 'cradle',
+  'terran', 'cache', 'ice', 'ember', 'garden', 'relic', 'wreck', 'terran',
+  'garden', 'terran', 'wreck', 'cache', 'ice', 'ember', 'relic', 'cache',
+  'ember', 'relic', 'terran', 'ice', 'wreck', 'cache', 'garden', 'ember',
+  'ice', 'garden', 'cache', 'terran', 'ember', 'wreck', 'relic', 'ice',
+  'wreck', 'ice', 'relic', 'garden', 'cache', 'terran', 'ember', 'wreck',
+  'cache', 'ember', 'garden', 'wreck', 'terran', 'relic', 'ice', 'cradle',
 ];
 
 export function generateSector(seed) {
@@ -75,16 +80,16 @@ export function generateSector(seed) {
   cradle.y = WORLD.y + WORLD.h * 0.52;
   // THE RINGS: concentric pay bands around the Kestrel's starting point (the
   // ship launches from just west of the home site — the same offset newState
-  // parks it at). Sites are banded by true distance from that origin: the 6
-  // nearest are Ring 1, the next 6 Ring 2, the next 6 Ring 3, and the far 5
-  // share Ring 4 with the Cradle. Deterministic from the seed, like
+  // parks it at). Sites are banded by true distance from that origin: the 12
+  // nearest are Ring 1, the next 12 Ring 2, the next 12 Ring 3, and the far
+  // 11 share Ring 4 with the Cradle. Deterministic from the seed, like
   // everything else here.
   const origin = { x: sites[0].x - 70, y: sites[0].y + 40 };
   const byDistance = sites
     .filter((s) => s.type !== 'cradle')
     .map((s) => ({ s, d: Math.hypot(s.x - origin.x, s.y - origin.y) }))
     .sort((a, b) => a.d - b.d);
-  byDistance.forEach((e, idx) => { e.s.ring = idx < 6 ? 1 : idx < 12 ? 2 : idx < 18 ? 3 : 4; });
+  byDistance.forEach((e, idx) => { e.s.ring = idx < 12 ? 1 : idx < 24 ? 2 : idx < 36 ? 3 : 4; });
   cradle.ring = 4;
   for (const s of sites) s.mult = RING_MULT[s.ring - 1];
   const rings = [1, 2, 3, 4].map((n) => {

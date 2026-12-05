@@ -9,21 +9,21 @@ import { makeRng } from './random.js';
 import { hazardActive } from './hazards.js';
 
 // What the ground holds, per world type: names and science for the rover's finds.
-// Six forms per family (v-next+ — the Atlas grew to 48 kinds); a landing
-// uncovers four of the six, drawn by the seed, so two surveys of the same
-// world do not walk the same ground.
+// Twelve forms per family (the R3 scale package — the Atlas grew to 96
+// kinds); a landing uncovers four of the twelve, drawn by the seed, so two
+// surveys of the same world do not walk the same ground.
 export const SURFACE_FINDS = {
-  terran: ['Glass Coral Shard', 'Tide-Pool Lens', 'Reef Song Conch', 'Sunken Survey Bell', 'Harbour Anchor', 'Stormglass Orb'],
-  ember: ['Obsidian Psalm', 'Cooling Vent Pearl', 'Basalt Choir Stone', 'Emberglass Flower', 'Magma Heartstone', 'Ashen Lyre'],
-  ice: ['Choir Ice Core', 'Frozen Bell', 'Singer’s Breath Crystal', 'Deep Note Shard', 'Aurora Prism', 'Frost Antler'],
-  garden: ['Sail-Leaf Cutting', 'Birdsong Seed Vault', 'Root Chart Fragment', 'Pollen Lantern', 'Amber Dewdrop', 'Sunpetal Crown'],
-  relic: ['Cartographer’s Compass', 'Sealed Star Atlas', 'Ghost Transponder', 'First Chart Plate', 'Brass Astrolabe', 'Sealed Orders'],
-  wreck: ['Black Box Petal', 'Crew Relic Casket', 'Manifest Key', 'Signal Mirror', 'Officer’s Sabre', 'Drowned Ring'],
-  cache: ['Reserve Cell', 'Sealed Fuel Heart', 'Cold-Store Ampoule', 'Pantry Reserve Drum', 'Emergency Beacon', 'Ignition Coil'],
-  cradle: ['Cradle Seed', 'First Light Shard', 'Hearth Compass', 'Answering Stone', 'Pilgrim’s Staff', 'Dawn Herald'],
+  terran: ['Glass Coral Shard', 'Tide-Pool Lens', 'Reef Song Conch', 'Sunken Survey Bell', 'Harbour Anchor', 'Stormglass Orb', 'Chart in a Bottle', 'Breakwater Lantern', 'Salt Psalm Stone', 'Drowned Sextant', 'Kelp Mantle', 'Estuary Pearl'],
+  ember: ['Obsidian Psalm', 'Cooling Vent Pearl', 'Basalt Choir Stone', 'Emberglass Flower', 'Magma Heartstone', 'Ashen Lyre', 'Slag Choir Bell', 'Vent Song Flute', 'Pyre Seal', 'Furnace Heart', 'Ashen Diadem', 'Coal Psalm'],
+  ice: ['Choir Ice Core', 'Frozen Bell', 'Singer’s Breath Crystal', 'Deep Note Shard', 'Aurora Prism', 'Frost Antler', 'Sleet Psalm', 'Under-Ice Lantern', 'Glacier Heart', 'Rime Flute', 'Frost Diadem', 'Deep Choir Stone'],
+  garden: ['Sail-Leaf Cutting', 'Birdsong Seed Vault', 'Root Chart Fragment', 'Pollen Lantern', 'Amber Dewdrop', 'Sunpetal Crown', 'Fern Psalm', 'Orchard Keeper’s Key', 'Vine Chart', 'Dew Orb', 'Thorn Diadem', 'Pollen Psalm'],
+  relic: ['Cartographer’s Compass', 'Sealed Star Atlas', 'Ghost Transponder', 'First Chart Plate', 'Brass Astrolabe', 'Sealed Orders', 'Archive Psalm', 'Echo Stone', 'Second Chart Plate', 'Pilgrim’s Seal', 'Ghost Lantern', 'Star Tablet'],
+  wreck: ['Black Box Petal', 'Crew Relic Casket', 'Manifest Key', 'Signal Mirror', 'Officer’s Sabre', 'Drowned Ring', 'Comet Psalm Shard', 'Widow’s Lantern', 'Rust Psalm', 'Grave Orbit Stone', 'Ashen Manifest', 'Pale Psalm Bell'],
+  cache: ['Reserve Cell', 'Sealed Fuel Heart', 'Cold-Store Ampoule', 'Pantry Reserve Drum', 'Emergency Beacon', 'Ignition Coil', 'Depot Seal', 'Cold Psalm Vial', 'Reserve Lantern', 'Last Cell', 'Pantry Psalm', 'Vault Coil'],
+  cradle: ['Cradle Seed', 'First Light Shard', 'Hearth Compass', 'Answering Stone', 'Pilgrim’s Staff', 'Dawn Herald', 'Gate Psalm', 'First Light Bell', 'Hearth Stone', 'Dawn Diadem', 'Pilgrim’s Psalm', 'Answering Bell'],
 };
 
-export const FIND_RARITY = ['COMMON', 'RARE', 'RARE', 'EPIC', 'EPIC', 'LEGENDARY'];
+export const FIND_RARITY = ['COMMON', 'RARE', 'RARE', 'EPIC', 'EPIC', 'LEGENDARY', 'COMMON', 'RARE', 'EPIC', 'RARE', 'EPIC', 'LEGENDARY'];
 
 // Every find has its OWN icon — a silhouette you can tell apart in a still
 // frame (Cio, 5 Dec): a conch is not a re-tinted crystal. The kind is fixed
@@ -77,6 +77,56 @@ export const FIND_ICONS = {
   'Ignition Coil': 'coil',
   'Pilgrim’s Staff': 'staff',
   'Dawn Herald': 'dawnbell',
+  // Forms VII–XII (the R3 scale package): the second six of every family,
+  // each with its own silhouette in the same hand as the first six.
+  'Chart in a Bottle': 'bottle',
+  'Breakwater Lantern': 'harbourlantern',
+  'Salt Psalm Stone': 'saltstone',
+  'Drowned Sextant': 'sextant',
+  'Kelp Mantle': 'kelp',
+  'Estuary Pearl': 'estuarypearl',
+  'Slag Choir Bell': 'slagbell',
+  'Vent Song Flute': 'flute',
+  'Pyre Seal': 'pyreseal',
+  'Furnace Heart': 'furnaceheart',
+  'Ashen Diadem': 'diadem',
+  'Coal Psalm': 'coalpsalm',
+  'Sleet Psalm': 'sleetpsalm',
+  'Under-Ice Lantern': 'undericelantern',
+  'Glacier Heart': 'glacierheart',
+  'Rime Flute': 'rimeflute',
+  'Frost Diadem': 'frostdiadem',
+  'Deep Choir Stone': 'deepstone',
+  'Fern Psalm': 'fern',
+  'Orchard Keeper’s Key': 'orchardkey',
+  'Vine Chart': 'vinechart',
+  'Dew Orb': 'deworb',
+  'Thorn Diadem': 'thorndiadem',
+  'Pollen Psalm': 'pollenpsalm',
+  'Archive Psalm': 'archivepsalm',
+  'Echo Stone': 'echostone',
+  'Second Chart Plate': 'secondplate',
+  'Pilgrim’s Seal': 'pilgrimseal',
+  'Ghost Lantern': 'ghostlantern',
+  'Star Tablet': 'startablet',
+  'Comet Psalm Shard': 'cometshard',
+  'Widow’s Lantern': 'widowlantern',
+  'Rust Psalm': 'rustpsalm',
+  'Grave Orbit Stone': 'gravestone',
+  'Ashen Manifest': 'manifest',
+  'Pale Psalm Bell': 'palebell',
+  'Depot Seal': 'depotseal',
+  'Cold Psalm Vial': 'vial',
+  'Reserve Lantern': 'reservelantern',
+  'Last Cell': 'lastcell',
+  'Pantry Psalm': 'pantrypsalm',
+  'Vault Coil': 'vaultcoil',
+  'Gate Psalm': 'gatepsalm',
+  'First Light Bell': 'firstbell',
+  'Hearth Stone': 'hearthstone',
+  'Dawn Diadem': 'dawndiadem',
+  'Pilgrim’s Psalm': 'pilgrimspsalm',
+  'Answering Bell': 'answeringbell',
 };
 
 // The surface's own colours per world type: the terrain band the rover
@@ -103,9 +153,9 @@ export function makeSurface(state, site) {
   const rng = makeRng(state.seed * 131 + site.id * 977 + 7);
   const veiled = !site.scanned;
   const names = SURFACE_FINDS[site.type] || SURFACE_FINDS.terran;
-  // Four of the family's six forms lie on this ground, drawn by the seed;
+  // Four of the family's twelve forms lie on this ground, drawn by the seed;
   // a find's form index is its Atlas cell, whichever four the draw picked.
-  const forms = rng.shuffle([0, 1, 2, 3, 4, 5]).slice(0, SURFACE.findsPerSite);
+  const forms = rng.shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]).slice(0, SURFACE.findsPerSite);
   const finds = forms.map((fi, k) => ({
     i: fi,
     name: names[fi],

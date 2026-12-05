@@ -13,19 +13,30 @@ export const SPRITE_FILES = {
   ember: 'assets/ember.png',
   ice: 'assets/ice.png',
   garden: 'assets/garden.png',
-  // One UNIQUE painted face per named site (v-next: 24 worlds, 24 faces —
-  // banding, rings, moons and palettes differ inside each type family).
+  // One UNIQUE painted face per named site (48 worlds, 48 faces — banding,
+  // rings, moons and palettes differ inside each type family; the R3 scale
+  // package's new faces are palette variants of the family's own painted
+  // portraits, so the shading and the one sun stay exactly as painted).
   // If a variant file ever fails to load, loadSprites aliases it to the
   // type portrait above, so a site is never faceless.
   'terran-v1': 'assets/terran-v1.png', 'terran-v2': 'assets/terran-v2.png',
   'terran-v3': 'assets/terran-v3.png', 'terran-v4': 'assets/terran-v4.png',
+  'terran-v5': 'assets/terran-v5.png', 'terran-v6': 'assets/terran-v6.png', 'terran-v7': 'assets/terran-v7.png',
   'ember-v1': 'assets/ember-v1.png', 'ember-v2': 'assets/ember-v2.png', 'ember-v3': 'assets/ember-v3.png',
+  'ember-v4': 'assets/ember-v4.png', 'ember-v5': 'assets/ember-v5.png',
+  'ember-v6': 'assets/ember-v6.png', 'ember-v7': 'assets/ember-v7.png',
   'ice-v1': 'assets/ice-v1.png', 'ice-v2': 'assets/ice-v2.png', 'ice-v3': 'assets/ice-v3.png',
+  'ice-v4': 'assets/ice-v4.png', 'ice-v5': 'assets/ice-v5.png', 'ice-v6': 'assets/ice-v6.png', 'ice-v7': 'assets/ice-v7.png',
   'garden-v1': 'assets/garden-v1.png', 'garden-v2': 'assets/garden-v2.png', 'garden-v3': 'assets/garden-v3.png',
+  'garden-v4': 'assets/garden-v4.png', 'garden-v5': 'assets/garden-v5.png', 'garden-v6': 'assets/garden-v6.png',
   'relic-v1': 'assets/relic-v1.png', 'relic-v2': 'assets/relic-v2.png', 'relic-v3': 'assets/relic-v3.png',
+  'relic-v4': 'assets/relic-v4.png', 'relic-v5': 'assets/relic-v5.png', 'relic-v6': 'assets/relic-v6.png',
   'wreck-v1': 'assets/wreck-v1.png', 'wreck-v2': 'assets/wreck-v2.png', 'wreck-v3': 'assets/wreck-v3.png',
+  'wreck-v4': 'assets/wreck-v4.png', 'wreck-v5': 'assets/wreck-v5.png',
+  'wreck-v6': 'assets/wreck-v6.png', 'wreck-v7': 'assets/wreck-v7.png',
   'cache-v1': 'assets/cache-v1.png', 'cache-v2': 'assets/cache-v2.png',
   'cache-v3': 'assets/cache-v3.png', 'cache-v4': 'assets/cache-v4.png',
+  'cache-v5': 'assets/cache-v5.png', 'cache-v6': 'assets/cache-v6.png', 'cache-v7': 'assets/cache-v7.png',
   nebula: 'assets/nebula.jpg',
   veiled1: 'assets/veiled1.png',
   veiled2: 'assets/veiled2.png',

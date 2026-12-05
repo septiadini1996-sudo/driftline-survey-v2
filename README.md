@@ -11,10 +11,10 @@ the sector, and a rover that lands. The counted v1 entry lives in its own
 repository and is untouched.
 
 You command the survey ship *Kestrel* across a hand-painted nebula sector of
-24 sites. Fuel is the only map: every jump spends fuel you cannot manufacture,
+48 sites. Fuel is the only map: every jump spends fuel you cannot manufacture,
 only find. Scan a site to learn what it holds, land to take it, and let each
 discovery rewrite the route. Reach THE CRADLE at the sector's far edge and log
-5 discoveries before the tank runs dry — or drift home short and be scored on
+19 discoveries before the tank runs dry — or drift home short and be scored on
 what you found.
 
 **FUEL ▸ THRUST ▸ DISTANCE · SCAN ▸ SITES ▸ ROUTES · LAND ▸ FINDS ▸ SCIENCE**
@@ -22,7 +22,7 @@ what you found.
 
 ## What v-next adds
 
-- **A sector wider than the screen, and 24 faces for 24 worlds.** The sector
+- **A sector wider than the screen, and 48 faces for 48 worlds.** The sector
   is a world twice the chart's width and 1.6× its height: the camera pans
   smoothly after the Kestrel (lookahead toward its course and its selected
   site), the sun burns at the world's west edge and THE GATE waits at the
@@ -59,16 +59,16 @@ what you found.
   starfield, a burning sun limb in the corner, and two giant far-field
   worlds (a banded giant, a ringed giant) hanging behind the route.
 - **THE RINGS.** The sector is four concentric pay bands around your start:
-  the 6 nearest sites pay ×1, the next 6 ×2, the next 6 ×4, and the far 5
+  the 12 nearest sites pay ×1, the next 12 ×2, the next 12 ×4, and the far 11
   share ×8 with THE CRADLE. The multiplier rides on a scanned site's dock
   payout and on every surface find (stacking with the VEILED ×2), and the
   bands and prices are drawn on the chart, the NAVIGATE rail and every
   site card.
-- **THE ATLAS.** Every surface find is a collectible KIND — 8 families × 6
-  forms, 48 in all, each with its own painted icon; a landing uncovers four
-  of its world's six forms. Take a find to meet its kind; file its
+- **THE ATLAS.** Every surface find is a collectible KIND — 8 families × 12
+  forms, 96 in all, each with its own painted icon; a landing uncovers four
+  of its world's twelve forms. Take a find to meet its kind; file its
   discovery card to file the kind. The count rides the banner
-  (`ATLAS n/48 MET · m FILED`), the full matrix opens from the NAVIGATE rail
+  (`ATLAS n/96 MET · m FILED`), the full matrix opens from the NAVIGATE rail
   or the title screen, and the same matrix closes the end screen.
 - **LOCAL HAZARDS, ANSWERED.** Every world carries a hazard of the day —
   SOLAR GLARE, ASH DRIFT, RIME MASS, HUSK FIELD, at grade I–III — and each
@@ -107,9 +107,9 @@ what you found.
   on-screen pads) drive the rover, **L / F** at the lander lifts off.
 - **1 / 2** — answer a decision card. **1–4** in the shop — buy upgrades
   with science.
-- Win: dock at THE CRADLE with 5 discoveries before day 30.
+- Win: dock at THE CRADLE with 19 discoveries before day 40.
   Lose: fuel 0 between sites (ADRIFT), fuel 0 on a surface away from the
-  lander (STRANDED), or day 30.
+  lander (STRANDED), or day 40.
 
 ## Hand in
 

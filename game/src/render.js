@@ -11,7 +11,7 @@ import { finalScore, ladePerDay, ladeRateFor, siteWorked } from './economy.js';
 import { hazardFor, hazardActive, hazardNeutralized, jumpCostFor, landCostFor, GRADE_ROMAN } from './hazards.js';
 import { frontXAt, stormLevel, sitesStanding } from './storm.js';
 import { groundH, returnCost, atLander, SURFACE_THEMES, FIND_ICONS, SURFACE_FINDS } from './surface.js';
-import { kindsMet, kindsFiled, FAMILIES, FAMILY_LABEL, FORM_LABEL, kindKey } from './atlas.js';
+import { kindsMet, kindsFiled, FAMILIES, FAMILY_LABEL, FORM_LABEL, kindKey, TOTAL_KINDS } from './atlas.js';
 
 const PLANET_TYPES = ['terran', 'ember', 'ice', 'garden'];
 
@@ -353,7 +353,7 @@ function drawHud(ctx, state) {
   chip(ctx, px, py, 128, ph);
   iconSun(ctx, px + 23, py + 22, 22);
   text(ctx, 'DAY', px + 42, py + 18, SANS(8), PALETTE.road);
-  text(ctx, `${state.day} / ${ECON.dayLimit}`, px + 42, py + 37, SANS(14), state.day >= 26 ? PALETTE.red : PALETTE.cream);
+  text(ctx, `${state.day} / ${ECON.dayLimit}`, px + 42, py + 37, SANS(14), state.day > ECON.dayLimit - 7 ? PALETTE.red : PALETTE.cream);
   // SCORE — the survey's running grade, in points.
   px = 740;
   chip(ctx, px, py, 122, ph);
@@ -365,7 +365,7 @@ function drawHud(ctx, state) {
   chip(ctx, px, py, 132, ph, PALETTE.gold);
   iconGrid(ctx, px + 23, py + 22, 20);
   text(ctx, 'THE ATLAS', px + 42, py + 18, SANS(8), PALETTE.road);
-  text(ctx, `${kindsMet(state)} / 48 MET`, px + 42, py + 37, SANS(12), PALETTE.gold);
+  text(ctx, `${kindsMet(state)} / ${TOTAL_KINDS} MET`, px + 42, py + 37, SANS(12), PALETTE.gold);
   reg(state, 'atlas', px, py, 132, ph);
   // WIND — the solar wind's arrow and its day.
   px = 1018;
@@ -394,7 +394,7 @@ function drawBanner(ctx, state) {
   bannerPlate(ctx, 640, y + BANNER_BAR.h / 2, 1246, BANNER_BAR.h + 4, PALETTE.gold);
   text(ctx, b.headline, 640, y + 16, FONT(15), PALETTE.gold, 'center');
   // The Atlas counter rides the banner: the collection, counted, in every frame.
-  text(ctx, `${b.chain1}   ·   ${b.chain2}   ·   ATLAS ${kindsMet(state)}/48 MET · ${kindsFiled(state)} FILED`, 640, y + 30, SANS(10), PALETTE.cream, 'center');
+  text(ctx, `${b.chain1}   ·   ${b.chain2}   ·   ATLAS ${kindsMet(state)}/${TOTAL_KINDS} MET · ${kindsFiled(state)} FILED`, 640, y + 30, SANS(10), PALETTE.cream, 'center');
 }
 
 // ---- the storm ---------------------------------------------------------------
@@ -1107,7 +1107,7 @@ function drawLeftPanel(ctx, state) {
   const chipX = px + 108;
   const chipW = pw - 108;
   chip(ctx, chipX, y, chipW, 20, PALETTE.gold);
-  text(ctx, `ATLAS ${kindsMet(state)}/48`, chipX + chipW / 2, y + 14, SANS(9), PALETTE.gold, 'center');
+  text(ctx, `ATLAS ${kindsMet(state)}/${TOTAL_KINDS}`, chipX + chipW / 2, y + 14, SANS(9), PALETTE.gold, 'center');
   reg(state, 'atlas', chipX, y, chipW, 20);
   y += 30;
   // Nearest sites as glass cards, painted thumbnail first.
@@ -1485,33 +1485,35 @@ export function drawDiscoveryCard(ctx, state) {
 }
 
 // ---- THE ATLAS panel ---------------------------------------------------------
-// The collection matrix, full-size: 8 families down the side, 4 forms across,
-// every cell a find with its own painted icon. A met kind lights up; a filed
-// kind earns the gold edge; an unmet kind waits as a ghost of its silhouette.
+// The collection matrix, full-size: 8 families down the side, 12 forms
+// across, every cell a find with its own painted icon. A met kind lights
+// up; a filed kind earns the gold edge; an unmet kind waits as a ghost of
+// its silhouette. The panel widened with the matrix (the R3 scale package)
+// — the cells keep the same anatomy: icon, name, state.
 export function drawAtlasPanel(ctx, state) {
   ctx.fillStyle = 'rgba(4, 26, 56, 0.78)';
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  const w = 820, h = 592;
+  const w = 1120, h = 556;
   const x = (VIEW.width - w) / 2, y = (VIEW.height - h) / 2;
   panel(ctx, x, y, w, h, PALETTE.gold);
   // The panel's header is a chevron banner plate, like every banner now.
   bannerPlate(ctx, x + 176, y + 38, 320, 54, PALETTE.gold);
   text(ctx, 'THE ATLAS', x + 176, y + 47, FONT(26), PALETTE.gold, 'center');
-  text(ctx, 'EVERY SURFACE FIND IS A KIND — 8 FAMILIES × 6 FORMS', x + 28, y + 84, SANS(11), PALETTE.road);
-  text(ctx, `${kindsMet(state)} OF 48 KINDS MET · ${kindsFiled(state)} FILED`, x + w - 28, y + 46, SANS(13), PALETTE.gold, 'right');
-  const labelW = 132;
+  text(ctx, 'EVERY SURFACE FIND IS A KIND — 8 FAMILIES × 12 FORMS', x + 28, y + 84, SANS(11), PALETTE.road);
+  text(ctx, `${kindsMet(state)} OF ${TOTAL_KINDS} KINDS MET · ${kindsFiled(state)} FILED`, x + w - 28, y + 46, SANS(13), PALETTE.gold, 'right');
+  const labelW = 104;
   const cx0 = x + 28 + labelW;
-  const pitch = 108, cw = 102, chh = 44;
-  text(ctx, 'FAMILY', x + 28, y + 96, SANS(10), PALETTE.road);
+  const pitch = 80, cw = 74, chh = 44;
+  text(ctx, 'FAMILY', x + 28, y + 98, SANS(9), PALETTE.road);
   FORM_LABEL.forEach((fl, i) => {
-    text(ctx, fl, cx0 + i * pitch + cw / 2, y + 96, SANS(10), PALETTE.road, 'center');
+    text(ctx, fl, cx0 + i * pitch + cw / 2, y + 98, SANS(8), PALETTE.road, 'center');
   });
   FAMILIES.forEach((type, row) => {
-    const ry = y + 108 + row * 52;
-    text(ctx, FAMILY_LABEL[type], x + 28, ry + 20, FONT(15), PALETTE.cream);
-    text(ctx, SITE_TYPES[type].label, x + 28, ry + 35, SANS(8), PALETTE.road);
+    const ry = y + 106 + row * 50;
+    text(ctx, FAMILY_LABEL[type], x + 28, ry + 19, FONT(13), PALETTE.cream);
+    text(ctx, SITE_TYPES[type].label, x + 28, ry + 33, SANS(7), PALETTE.road);
     const theme = SURFACE_THEMES[type] || SURFACE_THEMES.terran;
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 12; i += 1) {
       const key = kindKey(type, i);
       const name = (SURFACE_FINDS[type] || [])[i] || '';
       const met = !!(state.kindsMet || {})[key];
@@ -1524,13 +1526,13 @@ export function drawAtlasPanel(ctx, state) {
       ctx.strokeRect(cx + 0.5, ry + 0.5, cw - 1, chh - 1);
       ctx.save();
       ctx.globalAlpha = met ? 1 : 0.22;
-      drawFindIcon(ctx, FIND_ICONS[name] || 'lightshard', cx + 24, ry + 22, 16, theme, state.time);
+      drawFindIcon(ctx, FIND_ICONS[name] || 'lightshard', cx + 15, ry + 22, 12.5, theme, state.time);
       ctx.restore();
-      ctx.font = SANS(9);
+      ctx.font = SANS(8);
       let nm = name.toUpperCase();
-      while (ctx.measureText(nm).width > cw - 52 && nm.length > 4) nm = nm.slice(0, -4) + '…';
-      text(ctx, nm, cx + 44, ry + 19, SANS(9), met ? PALETTE.cream : PALETTE.road);
-      text(ctx, filed ? 'FILED' : met ? 'MET' : 'UNMET', cx + 44, ry + 34, SANS(8), filed ? PALETTE.gold : met ? PALETTE.cyan : PALETTE.road);
+      while (ctx.measureText(nm).width > cw - 27 && nm.length > 4) nm = nm.slice(0, -4) + '…';
+      text(ctx, nm, cx + 25, ry + 18, SANS(8), met ? PALETTE.cream : PALETTE.road);
+      text(ctx, filed ? 'FILED' : met ? 'MET' : 'UNMET', cx + 25, ry + 33, SANS(7), filed ? PALETTE.gold : met ? PALETTE.cyan : PALETTE.road);
     }
   });
   text(ctx, 'A KIND IS MET WHEN ITS FIND IS TAKEN · FILED WHEN ITS CARD IS FILED INTO THE LOG', x + 28, y + h - 24, SANS(9), PALETTE.road);
@@ -1542,7 +1544,7 @@ export function drawAtlasPanel(ctx, state) {
 // slim top strip. The numbers that matter never leave: fuel, distance out,
 // and the RETURN COST — the price of home, always on screen.
 
-// Every find is drawn as its OWN object — 32 finds, 32 silhouettes (a conch
+// Every find is drawn as its OWN object — 96 finds, 96 silhouettes (a conch
 // is a conch, a key is a key), painted in the world's two theme tones with a
 // dark cut line, so the item reads at a glance in a still frame.
 function drawFindIcon(ctx, kind, x, y, s, theme, t) {
@@ -1930,6 +1932,399 @@ function drawFindIcon(ctx, kind, x, y, s, theme, t) {
       ctx.strokeStyle = A; ctx.lineWidth = 1.7 * u;
       for (const dx of [-13, 13]) { ctx.beginPath(); ctx.moveTo(dx * u, -12 * u); ctx.lineTo(dx * u, -6 * u); ctx.stroke(); }
       break;
+    case 'bottle': // chart in a bottle: corked neck, a rolled chart inside
+      ctx.strokeStyle = M; ctx.lineWidth = 2.2 * u;
+      ctx.beginPath(); ctx.moveTo(-3 * u, -14 * u); ctx.lineTo(3 * u, -14 * u); ctx.lineTo(3 * u, -6 * u);
+      ctx.quadraticCurveTo(9 * u, -2 * u, 9 * u, 5 * u); ctx.quadraticCurveTo(9 * u, 14 * u, 0, 14 * u);
+      ctx.quadraticCurveTo(-9 * u, 14 * u, -9 * u, 5 * u); ctx.quadraticCurveTo(-9 * u, -2 * u, -3 * u, -6 * u); ctx.closePath(); ctx.stroke();
+      ctx.fillStyle = A; ctx.fillRect(-3.4 * u, -16.5 * u, 6.8 * u, 3.4 * u);
+      ctx.strokeStyle = A; ctx.lineWidth = 1.5 * u;
+      ctx.beginPath(); ctx.moveTo(-5 * u, 8 * u); ctx.quadraticCurveTo(0, 2 * u, 5 * u, 8 * u); ctx.stroke();
+      dot(0, 4 * u, 1.8 * u, A);
+      break;
+    case 'harbourlantern': // breakwater lantern: a lamp on its harbour post
+      line(0, 14 * u, 0, 2 * u, D, 3);
+      ctx.strokeStyle = M; ctx.lineWidth = 2 * u; ctx.strokeRect(-6.5 * u, -9.5 * u, 13 * u, 13 * u);
+      dot(0, -3 * u, 3.4 * u, A);
+      line(-8 * u, -11 * u, 8 * u, -11 * u, M, 2.4);
+      line(0, -11 * u, 0, -14.5 * u, M, 2);
+      line(-7 * u, 14 * u, 7 * u, 14 * u, M, 2.4);
+      break;
+    case 'saltstone': // salt psalm stone: stacked salt rhombi
+      ctx.fillStyle = M;
+      for (const [cx, cy, r] of [[0, -9, 5.5], [-5, 1, 6.5], [5.5, 2, 5]]) {
+        ctx.beginPath(); ctx.moveTo(cx * u, (cy - r) * u); ctx.lineTo((cx + r * 0.8) * u, cy * u); ctx.lineTo(cx * u, (cy + r) * u); ctx.lineTo((cx - r * 0.8) * u, cy * u); ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = A;
+      for (const [cx, cy] of [[0, -9], [-5, 1], [5.5, 2]]) { ctx.fillRect((cx - 1) * u, (cy - 1) * u, 2 * u, 2 * u); }
+      line(-9 * u, 13 * u, 9 * u, 13 * u, A, 2);
+      break;
+    case 'sextant': // drowned sextant: arc, two arms and a scope
+      ctx.strokeStyle = M; ctx.lineWidth = 2.2 * u;
+      ctx.beginPath(); ctx.arc(0, -12 * u, 15 * u, Math.PI * 0.25, Math.PI * 0.75); ctx.stroke();
+      line(0, -12 * u, -10 * u, 10 * u, M, 2.2);
+      line(0, -12 * u, 10 * u, 10 * u, M, 2.2);
+      line(-10 * u, 10 * u, 10 * u, 10 * u, A, 1.6);
+      line(-2 * u, -12 * u, 8 * u, 2 * u, A, 1.8);
+      dot(0, -12 * u, 2.4 * u, A);
+      break;
+    case 'kelp': // kelp mantle: three waving fronds with holdfast bulbs
+      ctx.strokeStyle = M; ctx.lineWidth = 2.6 * u;
+      for (const dx of [-8, 0, 8]) {
+        ctx.beginPath(); ctx.moveTo(dx * u, 13 * u);
+        ctx.quadraticCurveTo((dx - 4) * u, 2 * u, dx * u, -6 * u);
+        ctx.quadraticCurveTo((dx + 4) * u, -11 * u, dx * u, -14 * u); ctx.stroke();
+      }
+      dot(-8 * u, 13 * u, 2.6 * u, A); dot(0, 13 * u, 2.6 * u, A); dot(8 * u, 13 * u, 2.6 * u, A);
+      dot(-4 * u, -2 * u, 1.7 * u, A); dot(5 * u, -8 * u, 1.7 * u, A);
+      break;
+    case 'estuarypearl': // estuary pearl: a pearl in an open shell
+      ctx.strokeStyle = M; ctx.lineWidth = 2.2 * u;
+      ctx.beginPath(); ctx.moveTo(-12 * u, 8 * u); ctx.quadraticCurveTo(0, -4 * u, 12 * u, 8 * u); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-12 * u, 8 * u); ctx.quadraticCurveTo(0, 16 * u, 12 * u, 8 * u); ctx.stroke();
+      for (const dx of [-7, 0, 7]) line(dx * u, 6.5 * u, dx * 0.7 * u, 0.5 * u, M, 1.4);
+      dot(0, 3 * u, 4.4 * u, A);
+      dot(-1.4 * u, 1.4 * u, 1.4 * u, '#FFFFFF');
+      break;
+    case 'slagbell': // slag choir bell: a heavy bell, slag dripping off its rim
+      ctx.beginPath(); ctx.moveTo(-8 * u, 6 * u); ctx.quadraticCurveTo(-8 * u, -8 * u, 0, -9 * u); ctx.quadraticCurveTo(8 * u, -8 * u, 8 * u, 6 * u); ctx.closePath(); fill(M);
+      ctx.fillStyle = A; ctx.fillRect(-10 * u, 6 * u, 20 * u, 3 * u);
+      ctx.fillStyle = M;
+      for (const dx of [-6, 0, 6]) { ctx.beginPath(); ctx.moveTo((dx - 1.6) * u, 9 * u); ctx.lineTo((dx + 1.6) * u, 9 * u); ctx.lineTo(dx * u, 13.5 * u); ctx.closePath(); ctx.fill(); }
+      dot(0, -12 * u, 2.2 * u, A);
+      dot(0, 1 * u, 2.4 * u, D);
+      break;
+    case 'flute': // vent song flute: a long tube, six stops, a singing end
+      ctx.save(); ctx.rotate(-0.5);
+      ctx.fillStyle = M; ctx.fillRect(-14 * u, -2.6 * u, 28 * u, 5.2 * u);
+      ctx.fillStyle = A; ctx.fillRect(-14 * u, -2.6 * u, 4 * u, 5.2 * u);
+      ctx.fillStyle = D;
+      for (const dx of [-4, 1, 6, 11]) { ctx.beginPath(); ctx.arc(dx * u, 0, 1.5 * u, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+      ctx.strokeStyle = A; ctx.lineWidth = 1.5 * u;
+      for (const [dx, dy] of [[11, -9], [14, -5]]) { ctx.beginPath(); ctx.arc(dx * u, dy * u, 2.6 * u, -0.4, Math.PI * 0.9); ctx.stroke(); }
+      break;
+    case 'pyreseal': // pyre seal: a stamp whose face is a flame
+      line(0, -14 * u, 0, -7 * u, M, 3.4);
+      ring(0, 2 * u, 9 * u, M, 2.4);
+      ctx.fillStyle = A;
+      ctx.beginPath(); ctx.moveTo(0, -4 * u); ctx.quadraticCurveTo(4.5 * u, 1 * u, 3 * u, 5 * u);
+      ctx.quadraticCurveTo(1.6 * u, 8.4 * u, 0, 8.6 * u); ctx.quadraticCurveTo(-1.6 * u, 8.4 * u, -3 * u, 5 * u);
+      ctx.quadraticCurveTo(-4.5 * u, 1 * u, 0, -4 * u); ctx.fill();
+      line(-11 * u, 14 * u, 11 * u, 14 * u, M, 2);
+      break;
+    case 'furnaceheart': // furnace heart: a heart behind the grate bars
+      ctx.strokeStyle = A; ctx.lineWidth = 2.2 * u;
+      ctx.beginPath(); ctx.moveTo(0, 11 * u);
+      ctx.quadraticCurveTo(-13 * u, 1 * u, -9 * u, -6 * u); ctx.quadraticCurveTo(-5 * u, -11 * u, 0, -5 * u);
+      ctx.quadraticCurveTo(5 * u, -11 * u, 9 * u, -6 * u); ctx.quadraticCurveTo(13 * u, 1 * u, 0, 11 * u); ctx.stroke();
+      ctx.strokeStyle = M; ctx.lineWidth = 1.8 * u;
+      for (const dx of [-6, 0, 6]) line(dx * u, -9 * u, dx * u, 12 * u, M, 1.8);
+      line(-11 * u, -2 * u, 11 * u, -2 * u, M, 1.8);
+      break;
+    case 'diadem': // ashen diadem: a band with three points and dark gems
+      ctx.strokeStyle = M; ctx.lineWidth = 2.4 * u;
+      ctx.beginPath(); ctx.moveTo(-12 * u, 8 * u); ctx.lineTo(-12 * u, -2 * u); ctx.lineTo(-6 * u, 3 * u); ctx.lineTo(0, -9 * u); ctx.lineTo(6 * u, 3 * u); ctx.lineTo(12 * u, -2 * u); ctx.lineTo(12 * u, 8 * u); ctx.closePath(); ctx.stroke();
+      dot(0, -1 * u, 2.2 * u, A); dot(-8 * u, 4 * u, 1.7 * u, A); dot(8 * u, 4 * u, 1.7 * u, A);
+      line(-12 * u, 11.5 * u, 12 * u, 11.5 * u, A, 1.8);
+      break;
+    case 'coalpsalm': // coal psalm: a coal lump, its cracks glowing with script
+      ctx.beginPath(); ctx.moveTo(-10 * u, 10 * u); ctx.lineTo(-12 * u, -3 * u); ctx.lineTo(-4 * u, -11 * u); ctx.lineTo(7 * u, -9 * u); ctx.lineTo(12 * u, 2 * u); ctx.lineTo(8 * u, 11 * u); ctx.closePath(); fill(D);
+      ctx.strokeStyle = M; ctx.lineWidth = 1.8 * u; ctx.stroke();
+      ctx.strokeStyle = A; ctx.lineWidth = 1.4 * u;
+      ctx.beginPath(); ctx.moveTo(-7 * u, -2 * u); ctx.lineTo(-1 * u, 1 * u); ctx.lineTo(-2 * u, 6 * u); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(4 * u, -6 * u); ctx.lineTo(3 * u, 0); ctx.lineTo(7 * u, 4 * u); ctx.stroke();
+      break;
+    case 'sleetpsalm': // sleet psalm: a cloud letting fall its written sleet
+      ctx.fillStyle = M;
+      ctx.beginPath(); ctx.arc(-5 * u, -7 * u, 5.5 * u, 0, Math.PI * 2); ctx.arc(3 * u, -8 * u, 6.5 * u, 0, Math.PI * 2); ctx.arc(9 * u, -6 * u, 4.5 * u, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = A; ctx.lineWidth = 1.8 * u;
+      for (const dx of [-8, -2, 4, 10]) { ctx.beginPath(); ctx.moveTo(dx * u, 1 * u); ctx.lineTo((dx - 3) * u, 9 * u); ctx.stroke(); }
+      dot(-6 * u, 12.5 * u, 1.5 * u, A); dot(3 * u, 12.5 * u, 1.5 * u, A);
+      break;
+    case 'undericelantern': // under-ice lantern: a lamp frozen inside a shard
+      ctx.beginPath(); ctx.moveTo(0, -15 * u); ctx.lineTo(9 * u, 2 * u); ctx.lineTo(5 * u, 13 * u); ctx.lineTo(-5 * u, 13 * u); ctx.lineTo(-9 * u, 2 * u); ctx.closePath();
+      ctx.strokeStyle = M; ctx.lineWidth = 2 * u; ctx.stroke();
+      dot(0, 3 * u, 3.6 * u, A);
+      ctx.strokeStyle = A; ctx.lineWidth = 1.3 * u;
+      ctx.beginPath(); ctx.moveTo(0, -15 * u); ctx.lineTo(0, -1 * u); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-9 * u, 2 * u); ctx.lineTo(-3 * u, 5 * u); ctx.stroke();
+      break;
+    case 'glacierheart': // glacier heart: a faceted heart of ice
+      ctx.beginPath(); ctx.moveTo(0, 12 * u);
+      ctx.quadraticCurveTo(-13 * u, 1 * u, -9 * u, -6 * u); ctx.quadraticCurveTo(-5 * u, -11 * u, 0, -5 * u);
+      ctx.quadraticCurveTo(5 * u, -11 * u, 9 * u, -6 * u); ctx.quadraticCurveTo(13 * u, 1 * u, 0, 12 * u);
+      fill(M);
+      ctx.strokeStyle = A; ctx.lineWidth = 1.3 * u;
+      ctx.beginPath(); ctx.moveTo(0, -5 * u); ctx.lineTo(0, 12 * u); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-9 * u, -6 * u); ctx.lineTo(0, -1 * u); ctx.lineTo(9 * u, -6 * u); ctx.stroke();
+      dot(-4 * u, -7.5 * u, 1.5 * u, '#FFFFFF');
+      break;
+    case 'rimeflute': // rime flute: a frost-tipped flute lying in the cold
+      ctx.save(); ctx.rotate(0.28);
+      ctx.fillStyle = M; ctx.fillRect(-14 * u, -2.4 * u, 28 * u, 4.8 * u);
+      ctx.fillStyle = D;
+      for (const dx of [-5, 0, 5, 10]) { ctx.beginPath(); ctx.arc(dx * u, 0, 1.4 * u, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+      ctx.fillStyle = A;
+      for (const [dx, dy] of [[-11, -8], [12, 7], [6, -11]]) {
+        ctx.beginPath(); ctx.moveTo(dx * u, (dy - 3) * u); ctx.lineTo((dx + 1.8) * u, dy * u); ctx.lineTo(dx * u, (dy + 3) * u); ctx.lineTo((dx - 1.8) * u, dy * u); ctx.closePath(); ctx.fill();
+      }
+      break;
+    case 'frostdiadem': // frost diadem: a band with icicles for points
+      ctx.strokeStyle = M; ctx.lineWidth = 2.2 * u;
+      ctx.beginPath(); ctx.moveTo(-12 * u, -4 * u); ctx.lineTo(12 * u, -4 * u); ctx.lineTo(12 * u, 2 * u); ctx.lineTo(-12 * u, 2 * u); ctx.closePath(); ctx.stroke();
+      ctx.fillStyle = M;
+      for (const dx of [-9, -3, 3, 9]) { ctx.beginPath(); ctx.moveTo((dx - 2) * u, 2 * u); ctx.lineTo((dx + 2) * u, 2 * u); ctx.lineTo(dx * u, (dx % 2 === 0 ? 13 : 10) * u); ctx.closePath(); ctx.fill(); }
+      dot(0, -8 * u, 2.4 * u, A); dot(-8 * u, -1 * u, 1.5 * u, A); dot(8 * u, -1 * u, 1.5 * u, A);
+      break;
+    case 'deepstone': // deep choir stone: strata of the deep, band on band
+      ctx.fillStyle = M; ctx.fillRect(-8 * u, -13 * u, 16 * u, 26 * u);
+      ctx.fillStyle = D;
+      for (const dy of [-6, 1, 8]) ctx.fillRect(-8 * u, dy * u, 16 * u, 2.2 * u);
+      ctx.fillStyle = A;
+      for (const dy of [-9.5, -2.5, 4.5]) ctx.fillRect(-5 * u, dy * u, 10 * u, 1.6 * u);
+      ctx.strokeStyle = A; ctx.lineWidth = 1.4 * u;
+      ctx.beginPath(); ctx.arc(0, 0, 15.5 * u, -0.7, 0.7); ctx.stroke();
+      break;
+    case 'fern': // fern psalm: one frond, leaflets paired down the stem
+      ctx.strokeStyle = M; ctx.lineWidth = 2 * u;
+      ctx.beginPath(); ctx.moveTo(0, 14 * u); ctx.quadraticCurveTo(1 * u, 0, 0, -14 * u); ctx.stroke();
+      ctx.lineWidth = 1.6 * u;
+      for (let i = 0; i < 6; i += 1) {
+        const yy = (9 - i * 3.6) * u; const len = (11 - i * 1.5) * u;
+        ctx.beginPath(); ctx.moveTo(0, yy); ctx.quadraticCurveTo(-len * 0.6, yy - 2 * u, -len, yy - 4.5 * u); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, yy); ctx.quadraticCurveTo(len * 0.6, yy - 2 * u, len, yy - 4.5 * u); ctx.stroke();
+      }
+      dot(0, -14 * u, 1.8 * u, A);
+      break;
+    case 'orchardkey': // orchard keeper's key: a leaf for a bow
+      ctx.strokeStyle = M; ctx.lineWidth = 2.2 * u;
+      ctx.beginPath(); ctx.moveTo(-8 * u, -8 * u); ctx.quadraticCurveTo(-14 * u, -14 * u, -6 * u, -13 * u); ctx.quadraticCurveTo(1 * u, -12 * u, -2 * u, -5 * u); ctx.closePath(); ctx.stroke();
+      line(-3 * u, -6 * u, 8 * u, 6 * u, M, 2.6);
+      line(8 * u, 6 * u, 12 * u, 3 * u, M, 2.2);
+      line(5.5 * u, 3.5 * u, 9 * u, 8 * u, M, 2.2);
+      dot(-7 * u, -9 * u, 1.6 * u, A);
+      break;
+    case 'vinechart': // vine chart: a chart the vine has overgrown
+      ctx.strokeStyle = M; ctx.lineWidth = 2 * u; ctx.strokeRect(-11 * u, -9 * u, 22 * u, 18 * u);
+      ctx.strokeStyle = A; ctx.lineWidth = 1.2 * u;
+      ctx.beginPath(); ctx.moveTo(-7 * u, 3 * u); ctx.lineTo(-2 * u, -3 * u); ctx.lineTo(3 * u, 1 * u); ctx.lineTo(7 * u, -5 * u); ctx.stroke();
+      ctx.strokeStyle = M; ctx.lineWidth = 1.7 * u;
+      ctx.beginPath(); ctx.moveTo(-11 * u, 9 * u); ctx.quadraticCurveTo(-4 * u, 15 * u, 3 * u, 10 * u); ctx.quadraticCurveTo(8 * u, 7 * u, 11 * u, 11 * u); ctx.stroke();
+      dot(3 * u, 10 * u, 1.8 * u, A); dot(-5 * u, 12 * u, 1.5 * u, A);
+      break;
+    case 'deworb': // dew orb: a sphere beaded with morning dew
+      ring(0, 0, 9.5 * u, M, 2.2);
+      dot(-3 * u, -3 * u, 2 * u, '#FFFFFF');
+      for (const [dx, dy, r] of [[-11, 6, 2.2], [11, 5, 2.6], [8, -10, 1.9], [-9, -9, 1.6], [0, 12.5, 2.2]]) dot(dx * u, dy * u, r * u, A);
+      ctx.strokeStyle = A; ctx.lineWidth = 1.3 * u;
+      ctx.beginPath(); ctx.arc(0, 0, 6 * u, Math.PI * 0.9, Math.PI * 1.5); ctx.stroke();
+      break;
+    case 'thorndiadem': // thorn diadem: a band grown over with thorns
+      ctx.strokeStyle = M; ctx.lineWidth = 2.2 * u;
+      ctx.beginPath(); ctx.moveTo(-12 * u, 9 * u); ctx.quadraticCurveTo(0, 3 * u, 12 * u, 9 * u); ctx.lineTo(12 * u, 13 * u); ctx.lineTo(-12 * u, 13 * u); ctx.closePath(); ctx.stroke();
+      ctx.fillStyle = A;
+      for (const dx of [-9, -4.5, 0, 4.5, 9]) { ctx.beginPath(); ctx.moveTo((dx - 1.8) * u, 5 * u); ctx.lineTo((dx + 1.8) * u, 5 * u); ctx.lineTo(dx * u, -6 * u); ctx.closePath(); ctx.fill(); }
+      dot(0, 9.5 * u, 1.8 * u, D);
+      break;
+    case 'pollenpsalm': // pollen psalm: a flower head shaking out its gold
+      dot(0, 0, 3.4 * u, A);
+      ctx.fillStyle = M;
+      for (let i = 0; i < 6; i += 1) {
+        const a = (i / 6) * Math.PI * 2;
+        ctx.beginPath(); ctx.arc(Math.cos(a) * 6.4 * u, Math.sin(a) * 6.4 * u, 2.9 * u, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = A;
+      for (const [dx, dy] of [[-12, -9], [12, -7], [-13, 6], [13, 9], [4, -13]]) dot(dx * u, dy * u, 1.4 * u, A);
+      break;
+    case 'archivepsalm': // archive psalm: a drawer of the great archive
+      ctx.strokeStyle = M; ctx.lineWidth = 2.2 * u; ctx.strokeRect(-12 * u, -10 * u, 24 * u, 20 * u);
+      line(-12 * u, -3 * u, 12 * u, -3 * u, M, 1.6);
+      line(-12 * u, 4 * u, 12 * u, 4 * u, M, 1.6);
+      ctx.fillStyle = A; ctx.fillRect(-4 * u, -8 * u, 8 * u, 3 * u);
+      dot(0, 0.5 * u, 1.7 * u, A); dot(0, 7.5 * u, 1.7 * u, A);
+      break;
+    case 'echostone': // echo stone: a small stone, a large answer
+      ctx.beginPath(); ctx.moveTo(-4 * u, 12 * u); ctx.lineTo(-4 * u, -6 * u); ctx.quadraticCurveTo(0, -10 * u, 4 * u, -6 * u); ctx.lineTo(4 * u, 12 * u); ctx.closePath(); fill(M);
+      dot(0, -1 * u, 1.8 * u, A);
+      ctx.strokeStyle = A; ctx.lineWidth = 1.6 * u;
+      for (const r of [8.5, 12.5]) { ctx.beginPath(); ctx.arc(0, 1 * u, r * u, -0.9, 0.9); ctx.stroke(); }
+      break;
+    case 'secondplate': // second chart plate: a disc within a disc, one star
+      ring(0, 0, 12.5 * u, M, 2.2);
+      ring(0, 0, 7.5 * u, M, 1.6);
+      ctx.fillStyle = A;
+      ctx.beginPath(); ctx.moveTo(0, -4.6 * u); ctx.lineTo(1.4 * u, -1.4 * u); ctx.lineTo(4.6 * u, -1.2 * u); ctx.lineTo(2.2 * u, 0.9 * u); ctx.lineTo(2.9 * u, 4.2 * u); ctx.lineTo(0, 2.4 * u); ctx.lineTo(-2.9 * u, 4.2 * u); ctx.lineTo(-2.2 * u, 0.9 * u); ctx.lineTo(-4.6 * u, -1.2 * u); ctx.lineTo(-1.4 * u, -1.4 * u); ctx.closePath(); ctx.fill();
+      dot(9 * u, -9 * u, 1.5 * u, A);
+      break;
+    case 'pilgrimseal': // pilgrim's seal: a staff pressed into wax
+      ring(0, 0, 11 * u, M, 2.4);
+      line(0, -7 * u, 0, 7 * u, A, 2.2);
+      ctx.strokeStyle = A; ctx.lineWidth = 1.8 * u;
+      ctx.beginPath(); ctx.arc(0, -7 * u, 3 * u, Math.PI, Math.PI * 2); ctx.stroke();
+      dot(-4.5 * u, 5 * u, 1.5 * u, A); dot(4.5 * u, 5 * u, 1.5 * u, A);
+      break;
+    case 'ghostlantern': // ghost lantern: a lamp with something pale inside
+      ctx.strokeStyle = M; ctx.lineWidth = 2 * u; ctx.strokeRect(-6 * u, -6 * u, 12 * u, 15 * u);
+      line(-8 * u, -8 * u, 8 * u, -8 * u, M, 2.2);
+      line(0, -8 * u, 0, -12 * u, M, 1.8);
+      ctx.fillStyle = A;
+      ctx.beginPath(); ctx.moveTo(-3.4 * u, 5 * u); ctx.lineTo(-3.4 * u, -2 * u); ctx.quadraticCurveTo(0, -5.4 * u, 3.4 * u, -2 * u); ctx.lineTo(3.4 * u, 5 * u);
+      ctx.lineTo(1.2 * u, 2.8 * u); ctx.lineTo(0, 5 * u); ctx.lineTo(-1.2 * u, 2.8 * u); ctx.closePath(); ctx.fill();
+      line(-8 * u, 12 * u, 8 * u, 12 * u, M, 2.2);
+      break;
+    case 'startablet': // star tablet: a tablet engraved with one star
+      ctx.fillStyle = M; ctx.fillRect(-9 * u, -12 * u, 18 * u, 24 * u);
+      ctx.strokeStyle = D; ctx.lineWidth = 1.4 * u; ctx.strokeRect(-6 * u, -9 * u, 12 * u, 18 * u);
+      ctx.fillStyle = A;
+      ctx.beginPath(); ctx.moveTo(0, -6 * u); ctx.lineTo(1.8 * u, -1.8 * u); ctx.lineTo(6 * u, -1.6 * u); ctx.lineTo(2.8 * u, 1.2 * u); ctx.lineTo(3.8 * u, 5.6 * u); ctx.lineTo(0, 3.2 * u); ctx.lineTo(-3.8 * u, 5.6 * u); ctx.lineTo(-2.8 * u, 1.2 * u); ctx.lineTo(-6 * u, -1.6 * u); ctx.lineTo(-1.8 * u, -1.8 * u); ctx.closePath(); ctx.fill();
+      break;
+    case 'cometshard': // comet psalm shard: a shard with a comet's tail
+      ctx.beginPath(); ctx.moveTo(6 * u, -6 * u); ctx.lineTo(11 * u, 2 * u); ctx.lineTo(4 * u, 8 * u); ctx.lineTo(-1 * u, 0); ctx.closePath(); fill(M);
+      dot(5.5 * u, 0.5 * u, 1.8 * u, A);
+      ctx.strokeStyle = A; ctx.lineWidth = 1.8 * u;
+      for (const dy of [-6, -1.5, 3]) { ctx.beginPath(); ctx.moveTo(0, dy * u); ctx.lineTo(-11 * u, (dy - 4) * u); ctx.stroke(); }
+      break;
+    case 'widowlantern': // widow's lantern: a lamp under a mourning drape
+      ctx.strokeStyle = M; ctx.lineWidth = 2 * u; ctx.strokeRect(-5.5 * u, -3 * u, 11 * u, 13 * u);
+      dot(0, 3.5 * u, 3 * u, A);
+      ctx.strokeStyle = M; ctx.lineWidth = 2.2 * u;
+      ctx.beginPath(); ctx.moveTo(-10 * u, -12 * u); ctx.quadraticCurveTo(0, -6 * u, 10 * u, -12 * u); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-10 * u, -12 * u); ctx.quadraticCurveTo(-8 * u, -2 * u, -9 * u, 6 * u); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(10 * u, -12 * u); ctx.quadraticCurveTo(8 * u, -2 * u, 9 * u, 6 * u); ctx.stroke();
+      line(-7 * u, 13 * u, 7 * u, 13 * u, M, 2);
+      break;
+    case 'rustpsalm': // rust psalm: a corroded plate, the words still on it
+      ctx.fillStyle = M; ctx.fillRect(-11 * u, -8 * u, 22 * u, 16 * u);
+      ctx.fillStyle = D;
+      for (const [dx, dy, r] of [[-8, -5, 2], [7, -6, 1.6], [9, 5, 2.2], [-6, 6, 1.5]]) { ctx.beginPath(); ctx.arc(dx * u, dy * u, r * u, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = A;
+      for (const dy of [-2.5, 1.5]) ctx.fillRect(-6 * u, dy * u, 12 * u, 1.6 * u);
+      break;
+    case 'gravestone': // grave orbit stone: a slab that never came down
+      ctx.beginPath(); ctx.moveTo(-8 * u, 12 * u); ctx.lineTo(-8 * u, -4 * u); ctx.quadraticCurveTo(0, -13 * u, 8 * u, -4 * u); ctx.lineTo(8 * u, 12 * u); ctx.closePath(); fill(M);
+      ctx.strokeStyle = A; ctx.lineWidth = 1.8 * u;
+      line(0, -6 * u, 0, 2 * u, A, 1.8);
+      line(-3.4 * u, -2.6 * u, 3.4 * u, -2.6 * u, A, 1.8);
+      line(-5 * u, 8 * u, 5 * u, 8 * u, D, 1.6);
+      break;
+    case 'manifest': // ashen manifest: the list itself, sealed in ash
+      ctx.strokeStyle = M; ctx.lineWidth = 2 * u; ctx.strokeRect(-8 * u, -12 * u, 16 * u, 24 * u);
+      ctx.strokeStyle = A; ctx.lineWidth = 1.3 * u;
+      for (const dy of [-7, -3, 1]) { ctx.beginPath(); ctx.moveTo(-5 * u, dy * u); ctx.lineTo(5 * u, dy * u); ctx.stroke(); }
+      ctx.beginPath(); ctx.moveTo(-5 * u, 5 * u); ctx.lineTo(1 * u, 5 * u); ctx.stroke();
+      dot(4.5 * u, 8 * u, 2.6 * u, A);
+      ring(4.5 * u, 8 * u, 3.8 * u, M, 1.2);
+      break;
+    case 'palebell': // pale psalm bell: a bell with the crack it died of
+      ctx.beginPath(); ctx.moveTo(-8.5 * u, 7 * u); ctx.quadraticCurveTo(-8.5 * u, -7 * u, 0, -8.5 * u); ctx.quadraticCurveTo(8.5 * u, -7 * u, 8.5 * u, 7 * u); ctx.closePath(); fill(M);
+      ctx.fillStyle = A; ctx.fillRect(-10.5 * u, 7 * u, 21 * u, 3 * u);
+      dot(0, 12.5 * u, 2.4 * u, A);
+      ctx.strokeStyle = D; ctx.lineWidth = 1.6 * u;
+      ctx.beginPath(); ctx.moveTo(2 * u, -8 * u); ctx.lineTo(0.5 * u, -3 * u); ctx.lineTo(3 * u, 1 * u); ctx.lineTo(1.5 * u, 6 * u); ctx.stroke();
+      break;
+    case 'depotseal': // depot seal: a hex seal over the depot door
+      ctx.strokeStyle = M; ctx.lineWidth = 2.2 * u;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i += 1) { const a = (i / 6) * Math.PI * 2 - Math.PI / 2; const px2 = Math.cos(a) * 11 * u, py2 = Math.sin(a) * 11 * u; if (i === 0) ctx.moveTo(px2, py2); else ctx.lineTo(px2, py2); }
+      ctx.closePath(); ctx.stroke();
+      ring(0, 0, 5.5 * u, A, 1.8);
+      dot(0, 0, 1.8 * u, A);
+      break;
+    case 'vial': // cold psalm vial: a narrow vial, the cold still in it
+      ctx.strokeStyle = M; ctx.lineWidth = 2 * u;
+      ctx.beginPath(); ctx.moveTo(-2.6 * u, -12 * u); ctx.lineTo(2.6 * u, -12 * u); ctx.lineTo(2.6 * u, -5 * u);
+      ctx.quadraticCurveTo(6.5 * u, 0, 6.5 * u, 6 * u); ctx.quadraticCurveTo(6.5 * u, 12.5 * u, 0, 12.5 * u);
+      ctx.quadraticCurveTo(-6.5 * u, 12.5 * u, -6.5 * u, 6 * u); ctx.quadraticCurveTo(-6.5 * u, 0, -2.6 * u, -5 * u); ctx.closePath(); ctx.stroke();
+      ctx.fillStyle = A; ctx.globalAlpha = 0.75; ctx.fillRect(-5 * u, 3 * u, 10 * u, 8 * u); ctx.globalAlpha = 1;
+      ctx.fillStyle = M; ctx.fillRect(-3.6 * u, -14.5 * u, 7.2 * u, 2.8 * u);
+      break;
+    case 'reservelantern': // reserve lantern: a lamp with the reserve cross
+      ctx.strokeStyle = M; ctx.lineWidth = 2 * u; ctx.strokeRect(-6.5 * u, -8 * u, 13 * u, 16 * u);
+      line(-8.5 * u, -10.5 * u, 8.5 * u, -10.5 * u, M, 2.2);
+      line(-8.5 * u, 10.5 * u, 8.5 * u, 10.5 * u, M, 2.2);
+      ctx.strokeStyle = A; ctx.lineWidth = 2 * u;
+      line(0, -4.5 * u, 0, 4.5 * u, A, 2);
+      line(-3.4 * u, -1 * u, 3.4 * u, -1 * u, A, 2);
+      break;
+    case 'lastcell': // last cell: one canister, one bar of charge left
+      ctx.strokeStyle = M; ctx.lineWidth = 2.2 * u; ctx.strokeRect(-6 * u, -11 * u, 12 * u, 22 * u);
+      line(-3 * u, -13.5 * u, 3 * u, -13.5 * u, M, 2.4);
+      ctx.fillStyle = A; ctx.fillRect(-3.6 * u, 4.5 * u, 7.2 * u, 4.4 * u);
+      ctx.strokeStyle = D; ctx.lineWidth = 1.2 * u;
+      for (const dy of [-6, -1]) { ctx.beginPath(); ctx.moveTo(-3.6 * u, dy * u); ctx.lineTo(3.6 * u, dy * u); ctx.stroke(); }
+      break;
+    case 'pantrypsalm': // pantry psalm: a sealed jar with the psalm band
+      ctx.strokeStyle = M; ctx.lineWidth = 2 * u;
+      ctx.beginPath(); ctx.moveTo(-4 * u, -11 * u); ctx.lineTo(4 * u, -11 * u); ctx.lineTo(4 * u, -7 * u);
+      ctx.quadraticCurveTo(9 * u, -3 * u, 9 * u, 3 * u); ctx.quadraticCurveTo(9 * u, 12 * u, 0, 12 * u);
+      ctx.quadraticCurveTo(-9 * u, 12 * u, -9 * u, 3 * u); ctx.quadraticCurveTo(-9 * u, -3 * u, -4 * u, -7 * u); ctx.closePath(); ctx.stroke();
+      ctx.fillStyle = A; ctx.fillRect(-9 * u, -1 * u, 18 * u, 3.4 * u);
+      ctx.fillStyle = M; ctx.fillRect(-5 * u, -13.5 * u, 10 * u, 2.8 * u);
+      dot(0, 6.5 * u, 1.7 * u, A);
+      break;
+    case 'vaultcoil': // vault coil: a coil wound inside the vault ring
+      ring(0, 0, 13 * u, M, 2);
+      ctx.strokeStyle = A; ctx.lineWidth = 1.9 * u;
+      ctx.beginPath();
+      for (let a = 0; a < Math.PI * 5.2; a += 0.25) { const r = (1.6 + a * 0.62) * u; const px2 = Math.cos(a) * r, py2 = Math.sin(a) * r; if (a === 0) ctx.moveTo(px2, py2); else ctx.lineTo(px2, py2); }
+      ctx.stroke();
+      dot(0, 0, 1.6 * u, A);
+      break;
+    case 'gatepsalm': // gate psalm: two posts and the arch between them
+      ctx.fillStyle = M;
+      ctx.fillRect(-11 * u, -8 * u, 4.5 * u, 20 * u);
+      ctx.fillRect(6.5 * u, -8 * u, 4.5 * u, 20 * u);
+      ctx.strokeStyle = M; ctx.lineWidth = 3 * u;
+      ctx.beginPath(); ctx.arc(0, -8 * u, 8.7 * u, Math.PI, Math.PI * 2); ctx.stroke();
+      dot(0, -8 * u, 2.6 * u, A);
+      ctx.strokeStyle = A; ctx.lineWidth = 1.5 * u;
+      ctx.beginPath(); ctx.arc(0, -8 * u, 4.6 * u, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+      line(-13 * u, 13.5 * u, 13 * u, 13.5 * u, M, 2);
+      break;
+    case 'firstbell': // first light bell: a bell under the first rays
+      ctx.strokeStyle = A; ctx.lineWidth = 1.7 * u;
+      for (const dx of [-8, 0, 8]) { ctx.beginPath(); ctx.moveTo(dx * u, -14 * u); ctx.lineTo(dx * u, -10.5 * u); ctx.stroke(); }
+      ctx.beginPath(); ctx.moveTo(-8 * u, 5 * u); ctx.quadraticCurveTo(-8 * u, -6 * u, 0, -7 * u); ctx.quadraticCurveTo(8 * u, -6 * u, 8 * u, 5 * u); ctx.closePath(); fill(M);
+      ctx.fillStyle = A; ctx.fillRect(-10 * u, 5 * u, 20 * u, 3 * u);
+      dot(0, 11.5 * u, 2.4 * u, A);
+      break;
+    case 'hearthstone': // hearth stone: a stone arch with the fire kept in it
+      ctx.strokeStyle = M; ctx.lineWidth = 2.6 * u;
+      ctx.beginPath(); ctx.moveTo(-11 * u, 12 * u); ctx.lineTo(-11 * u, -2 * u); ctx.quadraticCurveTo(0, -13 * u, 11 * u, -2 * u); ctx.lineTo(11 * u, 12 * u); ctx.stroke();
+      ctx.fillStyle = A;
+      ctx.beginPath(); ctx.moveTo(0, -3 * u); ctx.quadraticCurveTo(4.6 * u, 3 * u, 3 * u, 7.6 * u);
+      ctx.quadraticCurveTo(1.5 * u, 10.6 * u, 0, 10.8 * u); ctx.quadraticCurveTo(-1.5 * u, 10.6 * u, -3 * u, 7.6 * u);
+      ctx.quadraticCurveTo(-4.6 * u, 3 * u, 0, -3 * u); ctx.fill();
+      line(-13 * u, 13.5 * u, 13 * u, 13.5 * u, M, 2);
+      break;
+    case 'dawndiadem': // dawn diadem: a band the sun rises out of
+      ctx.strokeStyle = M; ctx.lineWidth = 2.2 * u;
+      ctx.beginPath(); ctx.moveTo(-12 * u, 10 * u); ctx.lineTo(-12 * u, 2 * u); ctx.quadraticCurveTo(0, 7 * u, 12 * u, 2 * u); ctx.lineTo(12 * u, 10 * u); ctx.closePath(); ctx.stroke();
+      ctx.strokeStyle = A; ctx.lineWidth = 1.8 * u;
+      for (const dx of [-8, -4, 0, 4, 8]) { ctx.beginPath(); ctx.moveTo(dx * u, -2 * u); ctx.lineTo(dx * u, -7 * u); ctx.stroke(); }
+      dot(0, 0.5 * u, 2.6 * u, A);
+      break;
+    case 'pilgrimspsalm': // pilgrim's psalm: an open book, a staff for a bookmark
+      ctx.strokeStyle = M; ctx.lineWidth = 2 * u;
+      ctx.beginPath(); ctx.moveTo(0, -6 * u); ctx.quadraticCurveTo(-7 * u, -9 * u, -12 * u, -7 * u); ctx.lineTo(-12 * u, 8 * u); ctx.quadraticCurveTo(-6 * u, 6 * u, 0, 9 * u); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -6 * u); ctx.quadraticCurveTo(7 * u, -9 * u, 12 * u, -7 * u); ctx.lineTo(12 * u, 8 * u); ctx.quadraticCurveTo(6 * u, 6 * u, 0, 9 * u); ctx.stroke();
+      line(0, -6 * u, 0, 9 * u, M, 1.6);
+      ctx.strokeStyle = A; ctx.lineWidth = 1.2 * u;
+      for (const dy of [-3, 1]) { ctx.beginPath(); ctx.moveTo(-9 * u, dy * u); ctx.lineTo(-2.5 * u, (dy - 1) * u); ctx.stroke(); ctx.beginPath(); ctx.moveTo(2.5 * u, (dy - 1) * u); ctx.lineTo(9 * u, dy * u); ctx.stroke(); }
+      line(0, -12 * u, 0, -6 * u, A, 2);
+      break;
+    case 'answeringbell': // answering bell: a bell that rings back
+      ctx.beginPath(); ctx.moveTo(-7.5 * u, 6 * u); ctx.quadraticCurveTo(-7.5 * u, -6 * u, 0, -7.5 * u); ctx.quadraticCurveTo(7.5 * u, -6 * u, 7.5 * u, 6 * u); ctx.closePath(); fill(M);
+      ctx.fillStyle = A; ctx.fillRect(-9.5 * u, 6 * u, 19 * u, 2.8 * u);
+      dot(0, 11.5 * u, 2.2 * u, A);
+      ctx.strokeStyle = A; ctx.lineWidth = 1.6 * u;
+      for (const r of [11.5, 15]) {
+        ctx.beginPath(); ctx.arc(0, 0, r * u, -2.5, -0.65); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, r * u, Math.PI + 0.65, Math.PI + 2.5); ctx.stroke();
+      }
+      break;
     default: // fallback: a plain shard
       ctx.beginPath(); ctx.moveTo(0, -14 * u); ctx.lineTo(6 * u, 6 * u); ctx.lineTo(0, 14 * u); ctx.lineTo(-6 * u, 6 * u); ctx.closePath(); fill(M);
   }
@@ -2107,7 +2502,7 @@ export function drawSurface(ctx, state) {
   text(ctx, `SURFACE — ${surf.siteName}`, 14, by + 24, SANS(13), PALETTE.gold);
   text(ctx, surf.veiled ? 'VEILED WORLD — FINDS PAY x2' : `${surf.siteType.toUpperCase()} WORLD`, 14, by + 44, SANS(10), PALETTE.road);
   text(ctx, `OUT ${out} M`, 330, by + 24, SANS(13), PALETTE.cream);
-  text(ctx, `FINDS ${surf.finds.filter((f) => f.taken).length}/${surf.finds.length} · ATLAS ${kindsMet(state)}/48`, 330, by + 44, SANS(10), PALETTE.road);
+  text(ctx, `FINDS ${surf.finds.filter((f) => f.taken).length}/${surf.finds.length} · ATLAS ${kindsMet(state)}/${TOTAL_KINDS}`, 330, by + 44, SANS(10), PALETTE.road);
   text(ctx, `RETURN COST ${rc} FUEL`, 520, by + 24, SANS(15), danger ? PALETTE.red : warn ? PALETTE.gold : PALETTE.cyan);
   text(ctx, danger ? 'POINT OF NO RETURN' : warn ? 'THE WAY BACK IS NOT FREE' : 'THE WAY BACK IS PAID FOR', 520, by + 44, SANS(10), danger ? PALETTE.red : PALETTE.road);
   text(ctx, `FUEL ${Math.floor(state.fuel)}`, 800, by + 24, SANS(13), state.fuel < 15 ? PALETTE.red : PALETTE.cream);

@@ -89,19 +89,22 @@ export function checkEnd(state) {
   return null;
 }
 
-/** The survey grade (v-next end screen): a letter the ledger earns. */
+/** The survey grade (v-next end screen): a letter the ledger earns. The
+ *  bands were re-based when the sector doubled (the R3 scale package): a
+ *  lean winning route home scores ~3400, so S asks for a rich survey —
+ *  surfaces worked, ring-4 docks — on top of the win itself. */
 export function gradeFor(state) {
   const score = finalScore(state);
   const found = discoveryCount(state);
   if (state.over && state.over.kind === 'win') {
-    if (score >= 1400) return 'S';
-    if (score >= 1100) return 'A';
-    if (score >= 850) return 'B';
+    if (score >= 4800) return 'S';
+    if (score >= 3400) return 'A';
+    if (score >= 2400) return 'B';
     return 'C';
   }
-  if (found >= 5) return 'B';
-  if (found >= 3) return 'C';
-  if (found >= 1) return 'D';
+  if (found >= 15) return 'B';
+  if (found >= 9) return 'C';
+  if (found >= 3) return 'D';
   return 'F';
 }
 

@@ -25,7 +25,7 @@ export const SCAN_TEXT = {
   relic: 'A station older than the sector charts. Its doors still open.',
   wreck: 'A dead ship, still warm in places. Its manifest is intact.',
   cache: 'A fuel depot, sealed and full. Someone left it for you.',
-  cradle: 'THE CRADLE. The far edge of the chart. Log 5 discoveries here.',
+  cradle: 'THE CRADLE. The far edge of the chart. Bring the survey’s discoveries here.',
 };
 
 /** Validate a scan without applying it — the scan sequence checks first,

@@ -86,13 +86,13 @@ export function runSelfTest(state, kind) {
       return `SELFTEST PASS storm taken=${taken.map((s) => s.name).join('|')} standing=${standing}`;
     }
     if (kind === 'atlas') {
-      // The rings band 6/6/6/6 (the far five share Ring 4 with the Cradle)
-      // with multipliers 1/2/4/8; a dock pays value x ring; a surface find
-      // is priced base x VEILED x ring and fills its Atlas cell; filing
-      // files it.
+      // The rings band 12/12/12/12 (the far eleven share Ring 4 with the
+      // Cradle) with multipliers 1/2/4/8; a dock pays value x ring; a
+      // surface find is priced base x VEILED x ring and fills its Atlas
+      // cell; filing files it.
       const sector = state.sector;
       const counts = [1, 2, 3, 4].map((n) => sector.sites.filter((s) => s.ring === n).length);
-      if (counts.join(',') !== '6,6,6,6') return `SELFTEST FAIL atlas: ring counts ${counts.join('/')}`;
+      if (counts.join(',') !== '12,12,12,12') return `SELFTEST FAIL atlas: ring counts ${counts.join('/')}`;
       const cradle = sector.sites.find((s) => s.type === 'cradle');
       if (cradle.ring !== 4 || cradle.mult !== 8) return 'SELFTEST FAIL atlas: cradle is not Ring 4 x8';
       const mults = [1, 2, 3, 4].map((n) => sector.sites.find((s) => s.ring === n).mult);
@@ -116,15 +116,15 @@ export function runSelfTest(state, kind) {
       if (!Number.isInteger(base) || base < 15 || base > 45) return `SELFTEST FAIL atlas: find science ${got.science} is not base x${stack}`;
       fileKind(state, `${ember.type}:${got.i}`);
       if (kindsFiled(state) !== 1) return 'SELFTEST FAIL atlas: kind not FILED';
-      return `SELFTEST PASS atlas rings=6/6/6/6 mults=1/2/4/8 dock=${expect} kinds=${kindsMet(state)} filed=${kindsFiled(state)}`;
+      return `SELFTEST PASS atlas rings=12/12/12/12 mults=1/2/4/8 dock=${expect} kinds=${kindsMet(state)} filed=${kindsFiled(state)}`;
     }
     if (kind === 'systems') {
-      // The v-next+ package, end to end: 24 sites, the Atlas at 48 kinds,
+      // The full package, end to end: 48 sites, the Atlas at 96 kinds,
       // the captain's prices, a hazard and its counter, the worked site's
       // lade, and a distress call answered and declined.
       const sector = state.sector;
-      if (sector.sites.length !== 24) return `SELFTEST FAIL systems: ${sector.sites.length} sites, expected 24`;
-      if (TOTAL_KINDS !== 48) return `SELFTEST FAIL systems: atlas holds ${TOTAL_KINDS} kinds, expected 48`;
+      if (sector.sites.length !== 48) return `SELFTEST FAIL systems: ${sector.sites.length} sites, expected 48`;
+      if (TOTAL_KINDS !== 96) return `SELFTEST FAIL systems: atlas holds ${TOTAL_KINDS} kinds, expected 96`;
       const home = sector.sites[0];
       // Captain Ada reads the scanner cheap; no captain, full price.
       state.captain = 'ada';
@@ -176,12 +176,12 @@ export function runSelfTest(state, kind) {
       const caller = sector.sites.find((s) => s.id === call2.siteId);
       chooseDecision(state, 2);
       if (!caller.doomed) return 'SELFTEST FAIL systems: decline did not doom the site';
-      return `SELFTEST PASS systems sites=24 kinds=48 hazard=${hz.id}@${hzSite.name} lade=+${gained} call=${call.kind}/${call.cost} doomed=${caller.name}`;
+      return `SELFTEST PASS systems sites=48 kinds=96 hazard=${hz.id}@${hzSite.name} lade=+${gained} call=${call.kind}/${call.cost} doomed=${caller.name}`;
     }
     if (kind === 'adrift') {
       // Burn the tank on jumps between the western sites, so the ship ends
       // its fuel beside the chart's emptiest water — the west strip the
-      // sites leave open (with 24 worlds the corners are all spoken for).
+      // sites leave open (with 48 worlds the corners are all spoken for).
       const west = [...state.sector.sites].sort((a, b) => a.x - b.x).slice(0, 3);
       for (let step = 0; step < 12 && state.fuel > 26; step += 1) {
         const target = west
@@ -235,6 +235,14 @@ function scanAllBut(state, keepId) {
     if (!inScanRange(state, site)) jumpTo(state, site);
     scanSite(state, site);
   }
+  // The jumps above were staging travel, not survey days: with 48 worlds
+  // the loop crosses the whole sector, and the storm — which reads the day
+  // — would have eaten every world before the frame's own day is staged.
+  // Rewind the clock and give the storm its worlds back; each frame then
+  // sets its own day and refreshes the front itself.
+  state.day = 1;
+  state.sector.windDay = 1;
+  for (const site of state.sector.sites) site.swallowed = false;
 }
 
 export function stageShot(state, name) {
@@ -251,11 +259,13 @@ export function stageShot(state, name) {
     const ice = state.sector.sites.find((s) => s.type === 'ice');
     const wreck = state.sector.sites.find((s) => s.type === 'wreck');
     for (const site of [terran, ice]) {
+      state.fuel = state.fuelCap; // staging top-up, as in the cover's garden leg
       if (!inScanRange(state, site)) jumpTo(state, site);
       scanSite(state, site);
       if (!inDockRange(state.ship, site)) jumpTo(state, site);
       dockAt(state, site);
     }
+    state.fuel = state.fuelCap;
     if (!inScanRange(state, wreck)) jumpTo(state, wreck);
     scanSite(state, wreck);
     if (!inDockRange(state.ship, wreck)) jumpTo(state, wreck);
@@ -278,6 +288,7 @@ export function stageShot(state, name) {
     state.decision = null;
     const order = ['terran', 'garden', 'ice', 'ember'].map((t) => state.sector.sites.find((s) => s.type === t));
     for (const site of order) {
+      state.fuel = state.fuelCap; // staging top-up: the legs are sector-wide now
       if (!inScanRange(state, site)) jumpTo(state, site);
       scanSite(state, site);
       if (!inDockRange(state.ship, site)) jumpTo(state, site);
@@ -300,7 +311,7 @@ export function stageShot(state, name) {
     state.bannerOverride = {
       headline: 'STRANDING IN 2 JUMPS — THE CRADLE RUN NEEDS 3',
       chain1: 'FUEL 14 ▸ 2 JUMPS LEFT · THE CRADLE NEEDS 3',
-      chain2: `CACHE AT VEY ▸ THE WAY BACK · DISCOVERIES ${discoveryCount(state)}/5 · DAY 24/30`,
+      chain2: `CACHE AT VEY ▸ THE WAY BACK · DISCOVERIES ${discoveryCount(state)}/${ECON.targetDiscoveries} · DAY 24/${ECON.dayLimit}`,
     };
     return;
   }
@@ -510,6 +521,9 @@ export function stageShot(state, name) {
   scanSite(state, terran);
   if (!inDockRange(state.ship, terran)) jumpTo(state, terran);
   dockAt(state, terran);
+  // Staging top-up: in the doubled sector the garden leg is a 1,400px jump
+  // and the tank scanAllBut left behind does not always cover it.
+  state.fuel = state.fuelCap;
   if (!inScanRange(state, garden)) jumpTo(state, garden);
   scanSite(state, garden);
   if (!inDockRange(state.ship, garden)) jumpTo(state, garden);

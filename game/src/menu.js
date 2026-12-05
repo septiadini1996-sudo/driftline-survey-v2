@@ -7,7 +7,7 @@ import { discoveryCount } from './discoveries.js';
 import { finalScore, endTitle, endText, ledgerLines, gradeFor, shipCondition } from './economy.js';
 import { frontXAt } from './storm.js';
 import { reg, drawAtlasPanel, bannerPlate, bannerPlatePath } from './render.js';
-import { kindsMet, kindsFiled, FAMILIES, FAMILY_CODE, kindKey } from './atlas.js';
+import { kindsMet, kindsFiled, FAMILIES, FAMILY_CODE, kindKey, TOTAL_KINDS } from './atlas.js';
 import { SURFACE_THEMES } from './surface.js';
 
 const RECORDS_KEY = 'driftline-records-v2';
@@ -115,7 +115,7 @@ export function drawTitle(ctx, state) {
   menuButton(ctx, state, 'seed', bx, by, bw, 52, 'NEW SECTOR SEED', 'Current seed ' + state.seed);
   menuButton(ctx, state, 'sound', 1180, 16, 48, 32, state.sound ? 'SND' : 'MUTE');
   // THE ATLAS, from the menu too: the matrix and its count, one tap away.
-  menuButton(ctx, state, 'atlas', 880, 678, 340, 52, 'THE ATLAS', `${kindsMet(state)} OF 48 KINDS MET · ${kindsFiled(state)} FILED`);
+  menuButton(ctx, state, 'atlas', 880, 678, 340, 52, 'THE ATLAS', `${kindsMet(state)} OF ${TOTAL_KINDS} KINDS MET · ${kindsFiled(state)} FILED`);
 
   // Best ledger on the title screen.
   const recs = loadRecords();
@@ -223,14 +223,14 @@ function drawHowTo(ctx, state) {
     ['SCAN', 'Click a site in scanner range, then SCAN (2 FUEL) to reveal it.'],
     ['JUMP', 'Jump to a selected site. Fuel cost grows with distance. Each jump is 1 DAY.'],
     ['DOCK', 'Fly close, then DOCK to land and take what the site holds.'],
-    ['DISCOVER', 'Log 5 discoveries, then reach THE CRADLE at the far edge before DAY 30.'],
+    ['DISCOVER', 'Log 19 discoveries, then reach THE CRADLE at the far edge before DAY 40.'],
     ['CAPTAIN', 'Ada: scans −1 fuel. Ilya: jumps −20%. Tomas: finds pay +25%.'],
     ['UPGRADES', 'Spend SCIENCE in the shop. Find a RELIC STATION to unlock it.'],
     ['LAND', 'Dock, then LAND (6 FUEL) to drive the rover. Surface finds pay more —'],
     ['', 'but every metre out is owed back. The RETURN COST is always on screen.'],
-    ['RINGS', 'The 24 sites sit in 4 rings around your start. A site pays its'],
+    ['RINGS', 'The 48 sites sit in 4 rings around your start. A site pays its'],
     ['', 'science times its ring — x1, x2, x4, x8 — at dock and on finds.'],
-    ['ATLAS', 'Every surface find is a KIND: 8 families x 6 forms = 48 kinds.'],
+    ['ATLAS', 'Every surface find is a KIND: 8 families x 12 forms = 96 kinds.'],
     ['', 'Take a find to meet its kind; file its card to file the kind.'],
     ['HAZARDS', 'Worlds carry a hazard of the day — GLARE, ASH, RIME, HUSK, grade I–III,'],
     ['', 'each answered by LENS, SAIL, TANK or HOLD. Unanswered, it bills you.'],
@@ -354,42 +354,43 @@ export function drawEnd(ctx, state) {
   ctx.font = SANS(11);
   ctx.fillStyle = PALETTE.road;
   ctx.fillText('GRADE', lx + 376, cy + 22);
-  // THE ATLAS in miniature (v-next+): the same 8x6 matrix under the score —
+  // THE ATLAS in miniature (v-next+): the same 8x12 matrix under the score —
   // families across the top, forms down the side, met kinds lit in their
-  // world's own colour, filed kinds framed in gold.
+  // world's own colour, filed kinds framed in gold. The rows tightened
+  // when the matrix doubled (the R3 scale package); the anatomy is the same.
   ctx.font = SANS(11);
   ctx.fillStyle = PALETTE.gold;
-  ctx.fillText(`THE ATLAS — ${kindsMet(state)} OF 48 KINDS MET · ${kindsFiled(state)} FILED`, lx, cy + 26);
+  ctx.fillText(`THE ATLAS — ${kindsMet(state)} OF ${TOTAL_KINDS} KINDS MET · ${kindsFiled(state)} FILED`, lx, cy + 26);
   FAMILIES.forEach((type, i) => {
     ctx.font = SANS(8);
     ctx.fillStyle = PALETTE.road;
-    ctx.fillText(FAMILY_CODE[type], lx + 30 + i * 24, cy + 42);
+    ctx.fillText(FAMILY_CODE[type], lx + 30 + i * 24, cy + 40);
     const theme = SURFACE_THEMES[type] || SURFACE_THEMES.terran;
-    for (let f = 0; f < 6; f += 1) {
+    for (let f = 0; f < 12; f += 1) {
       const key = kindKey(type, f);
       const met = !!(state.kindsMet || {})[key];
       const filed = !!(state.kindsFiled || {})[key];
       const cxp = lx + 30 + i * 24;
-      const cyp = cy + 48 + f * 11;
+      const cyp = cy + 44 + f * 9;
       if (met) {
         ctx.fillStyle = theme.icon;
-        ctx.fillRect(cxp, cyp, 18, 8);
+        ctx.fillRect(cxp, cyp, 18, 6);
       } else {
         ctx.strokeStyle = 'rgba(100, 134, 172, 0.45)';
         ctx.lineWidth = 1;
-        ctx.strokeRect(cxp + 0.5, cyp + 0.5, 17, 7);
+        ctx.strokeRect(cxp + 0.5, cyp + 0.5, 17, 5);
       }
       if (filed) {
         ctx.strokeStyle = PALETTE.gold;
         ctx.lineWidth = 1.2;
-        ctx.strokeRect(cxp - 0.5, cyp - 0.5, 19, 9);
+        ctx.strokeRect(cxp - 0.5, cyp - 0.5, 19, 7);
       }
     }
   });
-  for (let f = 0; f < 6; f += 1) {
-    ctx.font = SANS(8);
+  for (let f = 0; f < 12; f += 1) {
+    ctx.font = SANS(7);
     ctx.fillStyle = PALETTE.road;
-    ctx.fillText(`F${f + 1}`, lx, cy + 48 + f * 11 + 8);
+    ctx.fillText(`F${f + 1}`, lx, cy + 44 + f * 9 + 6);
   }
   ctx.font = SANS(13, false);
   ctx.fillStyle = PALETTE.pale;
