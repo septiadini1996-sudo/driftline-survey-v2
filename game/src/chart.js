@@ -15,9 +15,13 @@ const SITE_NAMES = {
   cradle: ['THE CRADLE'],
 };
 
-// Loose grid slots (fractions of the chart), jittered by the seed.
+// Loose grid slots (fractions of the site corridor), jittered by the seed.
+// The corridor is the chart minus the two floating rails: the painted vista
+// spans the full chart width behind the glass, but the worlds themselves
+// stand in the open between the rails, spread wide with room to breathe.
+const CORRIDOR = { x: CHART.x + 190, w: CHART.w - 380 };
 const SLOTS = [
-  [0.10, 0.22], [0.24, 0.12], [0.38, 0.26], [0.52, 0.12], [0.66, 0.24], [0.80, 0.12],
+  [0.16, 0.22], [0.24, 0.12], [0.38, 0.26], [0.52, 0.12], [0.66, 0.24], [0.80, 0.12],
   [0.10, 0.62], [0.26, 0.78], [0.42, 0.62], [0.58, 0.80], [0.74, 0.62], [0.90, 0.52],
 ];
 
@@ -38,7 +42,7 @@ export function generateSector(seed) {
       type,
       name,
       label: SITE_TYPES[type].label,
-      x: CHART.x + (slot[0] + jx) * CHART.w,
+      x: CORRIDOR.x + (slot[0] + jx) * CORRIDOR.w,
       y: CHART.y + (slot[1] + jy) * CHART.h,
       radius: SITE_TYPES[type].radius,
       scanned: false,
@@ -48,9 +52,11 @@ export function generateSector(seed) {
       hazard: type === 'ember' || type === 'wreck' ? rng.int(1, 3) : 0,
     };
   });
-  // The Cradle is always the farthest site, at the chart's far edge.
+  // The Cradle — THE GATE — is always the farthest site, at the corridor's
+  // far edge: the burning sun sits at the frame's west edge, the Gate at the
+  // east, and the whole width of the universe lies between them.
   const cradle = sites.find((s) => s.type === 'cradle');
-  cradle.x = CHART.x + CHART.w - 88;
+  cradle.x = CORRIDOR.x + CORRIDOR.w - 88;
   cradle.y = CHART.y + CHART.h * 0.52;
   // THE RINGS: concentric pay bands around the Kestrel's starting point (the
   // ship launches from just west of the home site — the same offset newState

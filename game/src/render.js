@@ -68,6 +68,51 @@ function chip(ctx, x, y, w, h, edge = PALETTE.glassSoft) {
   glass(ctx, x, y, w, h, edge, 8);
 }
 
+// ---- the banner plate ---------------------------------------------------------
+// The one banner shape of the reference frame (Cio, 5 Dec): a chevron plate —
+// a wide trapezoid whose sides point outward at the middle, dark blue glass,
+// a glowing cyan edge and a thin gold line inside it. Every banner in the
+// game wears this shape: the mechanic banner, the sector title, card and
+// panel headers, the menu headline, the surface strip and the end title.
+export function bannerPlatePath(ctx, cx, cy, w, h) {
+  const x0 = cx - w / 2, x1 = cx + w / 2;
+  const y0 = cy - h / 2, y1 = cy + h / 2;
+  const inset = Math.min(18, h * 0.55);
+  ctx.beginPath();
+  ctx.moveTo(x0 + inset, y0);
+  ctx.lineTo(x1 - inset, y0);
+  ctx.lineTo(x1, cy);
+  ctx.lineTo(x1 - inset, y1);
+  ctx.lineTo(x0 + inset, y1);
+  ctx.lineTo(x0, cy);
+  ctx.closePath();
+}
+
+export function bannerPlate(ctx, cx, cy, w, h, edge = PALETTE.cyan) {
+  const g = ctx.createLinearGradient(0, cy - h / 2, 0, cy + h / 2);
+  g.addColorStop(0, 'rgba(18, 64, 122, 0.94)');
+  g.addColorStop(0.5, 'rgba(6, 28, 62, 0.96)');
+  g.addColorStop(1, 'rgba(3, 15, 36, 0.96)');
+  bannerPlatePath(ctx, cx, cy, w, h);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // The thin gold line inside the cyan edge.
+  bannerPlatePath(ctx, cx, cy, w - 7, h - 7);
+  ctx.strokeStyle = 'rgba(245, 198, 29, 0.55)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // The lit top rim.
+  ctx.save();
+  bannerPlatePath(ctx, cx, cy, w - 2, h - 2);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(140, 220, 255, 0.12)';
+  ctx.fillRect(cx - w / 2, cy - h / 2, w, 3);
+  ctx.restore();
+}
+
 function text(ctx, str, x, y, font, color, align = 'left') {
   ctx.font = font;
   ctx.fillStyle = color;
@@ -241,10 +286,10 @@ function drawNebula(ctx, state) {
     ctx.fillRect(sx, sy, i % 11 === 0 ? 2.5 : 1.5, i % 11 === 0 ? 2.5 : 1.5);
   }
   ctx.restore();
-  // Vignette.
+  // Vignette — indigo now, with the new nebula's atmosphere.
   const vg = ctx.createRadialGradient(640, 400, 320, 640, 400, 760);
-  vg.addColorStop(0, 'rgba(4,26,56,0)');
-  vg.addColorStop(1, 'rgba(4,26,56,0.55)');
+  vg.addColorStop(0, 'rgba(13,5,40,0)');
+  vg.addColorStop(1, 'rgba(13,5,40,0.55)');
   ctx.fillStyle = vg;
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
 }
@@ -329,22 +374,13 @@ function drawHud(ctx, state) {
 }
 
 function drawBanner(ctx, state) {
-  // The mechanic banner: a gold-framed glass bar under the top bar — the
-  // loudest element on the frame after the game title. Headline big and
+  // The mechanic banner: a chevron banner plate riding under the top bar —
+  // the loudest element on the frame after the game title. Headline big and
   // bold; the cause chains beneath it in cream at a size the jury's contact
   // sheet can still read.
   const y = BANNER_BAR.y;
   const b = state.bannerOverride || BANNER;
-  const g = ctx.createLinearGradient(0, y, 0, y + BANNER_BAR.h);
-  g.addColorStop(0, 'rgba(10, 40, 80, 0.96)');
-  g.addColorStop(1, 'rgba(4, 20, 44, 0.96)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, y, VIEW.width, BANNER_BAR.h);
-  ctx.strokeStyle = PALETTE.gold;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(0, y + BANNER_BAR.h - 0.5); ctx.lineTo(VIEW.width, y + BANNER_BAR.h - 0.5); ctx.stroke();
-  ctx.strokeStyle = 'rgba(245, 198, 29, 0.4)';
-  ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(VIEW.width, y + 0.5); ctx.stroke();
+  bannerPlate(ctx, 640, y + BANNER_BAR.h / 2, 1246, BANNER_BAR.h + 4, PALETTE.gold);
   text(ctx, b.headline, 640, y + 16, FONT(15), PALETTE.gold, 'center');
   // The Atlas counter rides the banner: the collection, counted, in every frame.
   text(ctx, `${b.chain1}   ·   ${b.chain2}   ·   ATLAS ${kindsMet(state)}/32 MET · ${kindsFiled(state)} FILED`, 640, y + 30, SANS(10), PALETTE.cream, 'center');
@@ -453,12 +489,16 @@ export function drawVeiled(ctx, site, x, y, r) {
 // field — a banded giant and a ringed giant — behind everything the Kestrel
 // flies through. Decoration only: no site, no mechanic reads from this.
 function drawVista(ctx, state) {
-  // Nebula clouds: soft violet, magenta and teal depths over the painting.
+  // Nebula clouds: soft indigo, violet and magenta depths with electric-blue
+  // light, running all the way to the chart's edges — the new nebula's
+  // atmosphere (Cio's reference colours), so the panorama never feels boxed.
   const clouds = [
     [0.30, 0.30, 340, 'rgba(122, 60, 200, 0.20)'],
-    [0.72, 0.62, 390, 'rgba(150, 40, 140, 0.13)'],
-    [0.55, 0.16, 260, 'rgba(18, 120, 200, 0.16)'],
+    [0.72, 0.62, 390, 'rgba(170, 40, 150, 0.18)'],
+    [0.55, 0.16, 260, 'rgba(40, 140, 255, 0.18)'],
     [0.16, 0.78, 300, 'rgba(200, 90, 40, 0.10)'],
+    [0.03, 0.48, 300, 'rgba(110, 50, 210, 0.16)'],
+    [0.97, 0.38, 310, 'rgba(50, 40, 200, 0.15)'],
   ];
   for (const [fx, fy, r, c] of clouds) {
     const gx = CHART.x + fx * CHART.w;
@@ -490,6 +530,31 @@ function drawVista(ctx, state) {
     ctx.moveTo(sx, sy - s); ctx.lineTo(sx, sy + s);
     ctx.stroke();
   }
+  // Far silhouettes: small distant worlds and moons hanging at the edges of
+  // the field — depth the eye reads as distance, so the sector feels wide.
+  const farWorlds = [
+    [0.055, 0.16, 17, false], [0.44, 0.07, 11, false], [0.85, 0.84, 21, false],
+    [0.965, 0.15, 13, true], [0.60, 0.92, 12, false], [0.035, 0.68, 12, false],
+  ];
+  for (const [fx, fy, r, ringed] of farWorlds) {
+    const wx = CHART.x + fx * CHART.w;
+    const wy = CHART.y + fy * CHART.h;
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = '#0A1430';
+    ctx.beginPath(); ctx.arc(wx, wy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(140, 200, 255, 0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(wx, wy, r, Math.PI * 1.05, Math.PI * 1.62); ctx.stroke();
+    if (ringed) {
+      ctx.translate(wx, wy);
+      ctx.scale(1, 0.34);
+      ctx.strokeStyle = 'rgba(245, 198, 29, 0.4)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(0, 0, r * 1.7, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+  }
   // The sun: a burning limb anchored to the chart's south-west corner, its
   // light breathing slowly. The storm, when it comes, eats this too.
   const sunX = CHART.x - 36;
@@ -515,13 +580,13 @@ function drawVista(ctx, state) {
     const a0 = -2.4 + i * 0.5 + Math.sin(state.time * 0.5 + i) * 0.08;
     ctx.beginPath(); ctx.arc(sunX, sunY, sunR + 6 + i * 7, a0, a0 + 0.55); ctx.stroke();
   }
-  // The banded giant, high in the west.
+  // The banded giant, high in the west — clear of the floating rail.
   ctx.save();
   ctx.globalAlpha = 0.5;
-  drawSprite(ctx, 'terran', CHART.x + 208, CHART.y + 116, 330, 0);
+  drawSprite(ctx, 'terran', CHART.x + CHART.w * 0.30, CHART.y + 116, 330, 0);
   ctx.restore();
   // The ringed giant, high in the east: rings behind, planet, rings in front.
-  const rgX = CHART.x + CHART.w - 208;
+  const rgX = CHART.x + CHART.w * 0.72;
   const rgY = CHART.y + 118;
   const rgS = 235;
   const ringBands = [[0.84, 9, 'rgba(217,242,251,0.40)'], [1.02, 5, 'rgba(245,198,29,0.38)'], [1.18, 3, 'rgba(217,242,251,0.28)']];
@@ -580,7 +645,7 @@ function drawRingLabels(ctx, state) {
     for (const a of [-0.15, -0.3, -0.45, -0.6, -0.8, -1.0, 0.05]) {
       const lx = o.x + Math.cos(a) * ring.r;
       const ly = o.y + Math.sin(a) * ring.r;
-      if (lx > CHART.x + 56 && lx < CHART.x + CHART.w - 56 && ly > CHART.y + 16 && ly < CHART.y + CHART.h - 8) {
+      if (lx > CHART.x + 212 && lx < CHART.x + CHART.w - 212 && ly > CHART.y + 16 && ly < CHART.y + CHART.h - 8) {
         ctx.font = SANS(9);
         const twd = ctx.measureText(label).width + 12;
         ctx.fillStyle = 'rgba(4, 26, 56, 0.78)';
@@ -738,6 +803,30 @@ function drawChart(ctx, state) {
       continue;
     }
     const selected = state.selected === site.id;
+    // THE GATE: the Cradle wears its portal — a pulsing blue energy halo and
+    // two counter-rotating dashed rings around the painted gate station, so
+    // the objective reads as a gate from across the whole sector.
+    if (site.type === 'cradle') {
+      const pulse = 0.75 + 0.25 * Math.sin(state.time * 2.2);
+      const hg = ctx.createRadialGradient(site.x, site.y, site.radius * 0.5, site.x, site.y, site.radius * 2.7);
+      hg.addColorStop(0, `rgba(40, 150, 255, ${0.42 * pulse})`);
+      hg.addColorStop(0.6, `rgba(30, 110, 255, ${0.16 * pulse})`);
+      hg.addColorStop(1, 'rgba(30, 110, 255, 0)');
+      ctx.fillStyle = hg;
+      ctx.beginPath(); ctx.arc(site.x, site.y, site.radius * 2.7, 0, Math.PI * 2); ctx.fill();
+      ctx.save();
+      ctx.strokeStyle = 'rgba(80, 190, 255, 0.9)';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([16, 11]);
+      ctx.lineDashOffset = -state.time * 34;
+      ctx.beginPath(); ctx.arc(site.x, site.y, site.radius + 17, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(245, 198, 29, 0.65)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([7, 13]);
+      ctx.lineDashOffset = state.time * 22;
+      ctx.beginPath(); ctx.arc(site.x, site.y, site.radius + 26, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
     // Glow ring for the selected site and the Cradle.
     if (selected || site.type === 'cradle') {
       ctx.strokeStyle = site.type === 'cradle' ? PALETTE.gold : PALETTE.cyan;
@@ -764,6 +853,10 @@ function drawChart(ctx, state) {
     }
     // Name label under every site.
     text(ctx, site.name, site.x, site.y + site.radius + 14, SANS(10), site.scanned ? PALETTE.cream : PALETTE.road, 'center');
+    if (site.type === 'cradle') {
+      // The gate's own tag under its name: the objective, named as a gate.
+      text(ctx, '— THE GATE —', site.x, site.y + site.radius + 28, SANS(9), PALETTE.cyan, 'center');
+    }
     if (site.landed) {
       ctx.fillStyle = PALETTE.green;
       ctx.beginPath(); ctx.arc(site.x + site.radius - 4, site.y - site.radius + 4, 6, 0, Math.PI * 2); ctx.fill();
@@ -854,16 +947,17 @@ function drawChart(ctx, state) {
 
   drawStorm(ctx, state);
 
-  // Wind direction arrow inside the chart.
+  // Wind direction arrow inside the chart, at the corridor's west edge —
+  // clear of the floating rail that now overlays the chart's rim.
   const wa = state.sector.wind.angle;
   ctx.save();
-  ctx.translate(CHART.x + 34, CHART.y + CHART.h - 30);
+  ctx.translate(CHART.x + 228, CHART.y + CHART.h - 30);
   ctx.rotate(wa);
   ctx.strokeStyle = 'rgba(245, 198, 29, 0.9)';
   ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(-18, 0); ctx.lineTo(16, 0); ctx.moveTo(8, -8); ctx.lineTo(17, 0); ctx.lineTo(8, 8); ctx.stroke();
   ctx.restore();
-  text(ctx, 'WIND', CHART.x + 34, CHART.y + CHART.h - 44, SANS(9), PALETTE.gold, 'center');
+  text(ctx, 'WIND', CHART.x + 228, CHART.y + CHART.h - 44, SANS(9), PALETTE.gold, 'center');
 
   ctx.restore();
 
@@ -876,7 +970,7 @@ function drawChart(ctx, state) {
   const placed = [];
   for (const { s } of near) {
     const cw = 168;
-    let cx = Math.min(Math.max(s.x - cw / 2, CHART.x + 4), CHART.x + CHART.w - cw - 4);
+    let cx = Math.min(Math.max(s.x - cw / 2, CHART.x + 202), CHART.x + CHART.w - cw - 202);
     let cy = s.y - s.radius - 58;
     if (cy < CHART.y + 4) cy = s.y + s.radius + 8;
     const overlaps = () => placed.some((r) => cx < r.x + r.w && cx + cw > r.x && cy < r.y + r.h && cy + 50 > r.y);
@@ -899,6 +993,14 @@ function drawChart(ctx, state) {
 
   // Ring price labels last of all in the chart: nothing covers the prices.
   drawRingLabels(ctx, state);
+
+  // The sector title rides on top of everything in the chart, on a chevron
+  // banner plate (the reference frame's "CELESTIAL REACH" plate, in our own
+  // words) — a title card over the scene, never buried under a world.
+  const titleCy = CHART.y + 30;
+  bannerPlate(ctx, CHART.x + CHART.w / 2, titleCy, 336, 44, PALETTE.cyan);
+  text(ctx, 'SECTOR 7G', CHART.x + CHART.w / 2, titleCy + 3, FONT(17), PALETTE.gold, 'center');
+  text(ctx, 'THE KESTREL SURVEY', CHART.x + CHART.w / 2, titleCy + 16, SANS(8), PALETTE.road, 'center');
 }
 
 // ---- left rail: NAVIGATE site cards + the SURVEY panel -----------------------
@@ -947,7 +1049,7 @@ function drawLeftPanel(ctx, state) {
     ctx.beginPath(); ctx.arc(px + 30, y + 32, 21, 0, Math.PI * 2); ctx.stroke();
     ctx.font = SANS(11);
     let nm = s.name;
-    while (ctx.measureText(nm).width > pw - 108 && nm.length > 4) nm = nm.slice(0, -4) + '…';
+    while (ctx.measureText(nm).width > pw - 98 && nm.length > 4) nm = nm.slice(0, -4) + '…';
     text(ctx, nm, px + 58, y + 20, SANS(11), PALETTE.cream);
     text(ctx, s.scanned ? `+${s.value * (s.mult || 1)}` : '?', px + pw - 8, y + 20, SANS(13), s.scanned ? PALETTE.gold : PALETTE.road, 'right');
     text(ctx, `${s.label}`, px + 58, y + 36, SANS(8), PALETTE.road);
@@ -1012,6 +1114,14 @@ function drawRightPanel(ctx, state) {
         const dw = land.width * sc, dh = land.height * sc;
         ctx.drawImage(land, px + 3 + (pw - 6 - dw) / 2, y + 3 + (ph - dh) / 2, dw, dh);
       }
+      // The world's planet icon rides its portrait — one icon set across the
+      // chart, the NAVIGATE thumbnails and this card (Cio, 5 Dec).
+      const sh = ctx.createRadialGradient(px + pw / 2, y + 3 + ph / 2, 6, px + pw / 2, y + 3 + ph / 2, 52);
+      sh.addColorStop(0, 'rgba(3, 10, 26, 0.42)');
+      sh.addColorStop(1, 'rgba(3, 10, 26, 0)');
+      ctx.fillStyle = sh;
+      ctx.fillRect(px + 3, y + 3, pw - 6, ph);
+      drawSprite(ctx, SITE_TYPES[sel.type].sprite, px + pw / 2, y + 3 + ph / 2, 84, 0);
     } else {
       ctx.fillStyle = 'rgba(2, 10, 24, 0.9)';
       ctx.fillRect(px + 3, y + 3, pw - 6, ph);
@@ -1206,13 +1316,15 @@ export function drawDiscoveryCard(ctx, state) {
   ctx.save();
   ctx.globalAlpha = Math.min(1, fade + 0.15);
   panel(ctx, x, y, w, h, PALETTE.gold);
+  // The card's header rides the top edge as a chevron banner tab.
+  bannerPlate(ctx, x + w / 2, y, 208, 25, PALETTE.gold);
+  text(ctx, '✦ DISCOVERY ✦', x + w / 2, y + 4, SANS(10), PALETTE.gold, 'center');
   // Miniature of the find.
   ctx.fillStyle = 'rgba(1, 85, 144, 0.6)';
   ctx.fillRect(x + 14, y + 14, 108, 108);
   ctx.strokeStyle = PALETTE.panelEdge;
   ctx.strokeRect(x + 14.5, y + 14.5, 107, 107);
   if (d.sprite) drawSprite(ctx, d.sprite, x + 68, y + 68, 92, 0);
-  text(ctx, 'DISCOVERY', x + 136, y + 30, SANS(10), PALETTE.road);
   ctx.font = FONT(21);
   let nm = d.name;
   while (ctx.measureText(nm).width > w - 156 && nm.length > 4) nm = nm.slice(0, -4) + '…';
@@ -1249,8 +1361,10 @@ export function drawAtlasPanel(ctx, state) {
   const w = 820, h = 592;
   const x = (VIEW.width - w) / 2, y = (VIEW.height - h) / 2;
   panel(ctx, x, y, w, h, PALETTE.gold);
-  text(ctx, 'THE ATLAS', x + 28, y + 46, FONT(26), PALETTE.gold);
-  text(ctx, 'EVERY SURFACE FIND IS A KIND — 8 FAMILIES × 4 FORMS', x + 28, y + 68, SANS(11), PALETTE.road);
+  // The panel's header is a chevron banner plate, like every banner now.
+  bannerPlate(ctx, x + 176, y + 38, 320, 54, PALETTE.gold);
+  text(ctx, 'THE ATLAS', x + 176, y + 47, FONT(26), PALETTE.gold, 'center');
+  text(ctx, 'EVERY SURFACE FIND IS A KIND — 8 FAMILIES × 4 FORMS', x + 28, y + 84, SANS(11), PALETTE.road);
   text(ctx, `${kindsMet(state)} OF 32 KINDS MET · ${kindsFiled(state)} FILED`, x + w - 28, y + 46, SANS(13), PALETTE.gold, 'right');
   const labelW = 158;
   const cx0 = x + 28 + labelW;
@@ -1580,6 +1694,20 @@ export function drawSurface(ctx, state) {
     ctx.fillRect(sx, sy, 1.6, 1.6);
   }
   ctx.restore();
+  // The new atmosphere in the surface sky too (Cio's reference colours): an
+  // indigo-violet wash deepening the top of the sky and a warm sun glow in
+  // the west, laid over the painting without touching the ground's numbers.
+  const wash = ctx.createLinearGradient(0, 0, 0, 430);
+  wash.addColorStop(0, 'rgba(52, 18, 104, 0.20)');
+  wash.addColorStop(0.6, 'rgba(52, 18, 104, 0.05)');
+  wash.addColorStop(1, 'rgba(52, 18, 104, 0)');
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, VIEW.width, 430);
+  const sg = ctx.createRadialGradient(70, 30, 10, 70, 30, 320);
+  sg.addColorStop(0, 'rgba(255, 120, 40, 0.10)');
+  sg.addColorStop(1, 'rgba(255, 120, 40, 0)');
+  ctx.fillStyle = sg;
+  ctx.fillRect(0, 0, 420, 360);
 
   const floorY = 690;
   const gy = (wx) => floorY - groundH(surf, wx);
@@ -1683,12 +1811,29 @@ export function drawSurface(ctx, state) {
 
   drawHud(ctx, state);
   drawBanner(ctx, state);
-  // Surface strip: the numbers of the dive, on a slim bar.
+  // Surface strip: the numbers of the dive, on a slim bar whose top edge is
+  // cut as a chevron banner line — the banner shape, at the strip's scale.
   const by = VIEW.height - 64;
   ctx.fillStyle = 'rgba(4, 26, 56, 0.94)';
   ctx.fillRect(0, by, VIEW.width, 64);
-  ctx.strokeStyle = PALETTE.panelEdge;
-  ctx.beginPath(); ctx.moveTo(0, by + 0.5); ctx.lineTo(VIEW.width, by + 0.5); ctx.stroke();
+  ctx.strokeStyle = PALETTE.gold;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, by + 7.5);
+  ctx.lineTo(548, by + 7.5);
+  ctx.lineTo(640, by - 6.5);
+  ctx.lineTo(732, by + 7.5);
+  ctx.lineTo(VIEW.width, by + 7.5);
+  ctx.stroke();
+  ctx.strokeStyle = PALETTE.cyan;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(0, by + 10.5);
+  ctx.lineTo(552, by + 10.5);
+  ctx.lineTo(640, by - 2.5);
+  ctx.lineTo(728, by + 10.5);
+  ctx.lineTo(VIEW.width, by + 10.5);
+  ctx.stroke();
   const out = Math.max(0, Math.round(surf.rover.x - surf.landerX));
   const rc = returnCost(surf);
   const danger = rc >= state.fuel - 1;
@@ -1720,7 +1865,12 @@ function drawDecision(ctx, state) {
   const w = 620, h = 330;
   const x = (VIEW.width - w) / 2, y = (VIEW.height - h) / 2 - 20;
   panel(ctx, x, y, w, h, PALETTE.gold);
-  text(ctx, state.decision.title, x + 24, y + 40, FONT(22), PALETTE.gold);
+  // The decision's title rides the top edge as a chevron banner tab, sized
+  // to the title itself.
+  ctx.font = FONT(16);
+  const tabW = Math.min(w - 60, ctx.measureText(state.decision.title).width + 72);
+  bannerPlate(ctx, x + w / 2, y, tabW, 30, PALETTE.gold);
+  text(ctx, state.decision.title, x + w / 2, y + 6, FONT(16), PALETTE.gold, 'center');
   wrapText(ctx, state.decision.text, x + 24, y + 72, w - 48, 20, SANS(13, false), PALETTE.pale);
   state.decision.options.forEach((opt, i) => {
     const oy = y + 168 + i * 68;

@@ -2,16 +2,20 @@
 // Economy numbers, palette and layout constants. One file, one job: the numbers.
 export const VIEW = { width: 1280, height: 800 };
 
-// Layout (Cio's reference frame, 5 Dec): a glass top bar carries the ship's
-// numbers, the mechanic banner rides beneath it, and the painted sector sits
-// between two glass rails — NAVIGATE/SURVEY on the left, SELECTED SITE on the
-// right — over a bottom strip of UPGRADES, the SECTOR MAP and THE STORM.
-// The world still rules the middle of the frame; the furniture frames it.
+// Layout (Cio's reference frame, 5 Dec; widened the same day — "biar terlihat
+// lebih luas"): a glass top bar carries the ship's numbers, the mechanic
+// banner rides beneath it, and the painted sector now spans nearly the whole
+// frame, edge to edge. The two glass rails — NAVIGATE/SURVEY on the left,
+// SELECTED SITE on the right — are slimmer and float semi-transparent over
+// the universe, so the world reads as one wide panorama behind the glass.
+// Sites are placed in the corridor between the rails (chart.js); the vista,
+// the sun and the storm use the full chart width. A bottom strip of
+// UPGRADES, the SECTOR MAP and THE STORM closes the frame.
 export const HUD = { x: 0, y: 0, w: 1280, h: 62 };
 export const BANNER_BAR = { x: 0, y: 62, w: 1280, h: 34 };
-export const CHART = { x: 224, y: 96, w: 832, h: 620 };
-export const LEFT = { x: 8, y: 96, w: 208, h: 620 };
-export const RIGHT = { x: 1064, y: 96, w: 208, h: 620 };
+export const CHART = { x: 8, y: 96, w: 1264, h: 620 };
+export const LEFT = { x: 8, y: 96, w: 190, h: 620 };
+export const RIGHT = { x: 1082, y: 96, w: 190, h: 620 };
 export const SHOP = { x: 0, y: 716, w: 1280, h: 84 };
 
 export const PALETTE = {
@@ -32,8 +36,8 @@ export const PALETTE = {
   panelEdge: '#2E8FE8',
   // The glass of the reference frame: deep blue, translucent, cyan-edged,
   // with gold reserved for selection and action.
-  glassHi: 'rgba(14, 52, 102, 0.88)',
-  glassLo: 'rgba(3, 17, 38, 0.94)',
+  glassHi: 'rgba(14, 52, 102, 0.80)',
+  glassLo: 'rgba(3, 17, 38, 0.90)',
   glassEdge: '#1E7FB8',
   glassSoft: 'rgba(30, 127, 184, 0.45)',
 };

@@ -6,7 +6,7 @@ import { drawSprite, sprite } from './sprites.js';
 import { discoveryCount } from './discoveries.js';
 import { finalScore, endTitle, endText, ledgerLines, gradeFor, shipCondition } from './economy.js';
 import { frontXAt } from './storm.js';
-import { reg, drawAtlasPanel } from './render.js';
+import { reg, drawAtlasPanel, bannerPlate, bannerPlatePath } from './render.js';
 import { kindsMet, kindsFiled, FAMILIES, FAMILY_CODE, kindKey } from './atlas.js';
 import { SURFACE_THEMES } from './surface.js';
 
@@ -40,18 +40,26 @@ export function saveRecord(state) {
 
 function menuButton(ctx, state, id, x, y, w, h, label, sub = '') {
   const hot = state.hover && state.hover.x >= x && state.hover.x <= x + w && state.hover.y >= y && state.hover.y <= y + h;
-  // Painted panel: a darkened cut of the nebula backdrop inside the button,
-  // so the brush texture shows through, trimmed with a double gold edge.
+  // A chevron banner plate (the game's one banner shape): a darkened cut of
+  // the nebula backdrop inside the plate, so the painting shows through,
+  // trimmed with a cyan edge and the thin gold line inside it.
+  ctx.save();
+  bannerPlatePath(ctx, x + w / 2, y + h / 2, w, h);
+  ctx.clip();
   const neb = sprite('nebula');
   if (neb) ctx.drawImage(neb, x, y, w, h, x, y, w, h);
   else { ctx.fillStyle = PALETTE.ink; ctx.fillRect(x, y, w, h); }
   ctx.fillStyle = hot ? 'rgba(6, 37, 78, 0.40)' : 'rgba(4, 26, 56, 0.62)';
   ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = PALETTE.gold;
+  ctx.restore();
+  bannerPlatePath(ctx, x + w / 2, y + h / 2, w, h);
+  ctx.strokeStyle = PALETTE.cyan;
   ctx.lineWidth = 1.5;
-  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-  ctx.strokeStyle = 'rgba(245, 198, 29, 0.35)';
-  ctx.strokeRect(x + 3.5, y + 3.5, w - 7, h - 7);
+  ctx.stroke();
+  bannerPlatePath(ctx, x + w / 2, y + h / 2, w - 7, h - 7);
+  ctx.strokeStyle = 'rgba(245, 198, 29, 0.5)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
   ctx.save();
   ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
   ctx.shadowBlur = 4;
@@ -74,8 +82,8 @@ export function drawTitle(ctx, state) {
   if (neb) ctx.drawImage(neb, 0, 0, VIEW.width, VIEW.height);
   else { ctx.fillStyle = PALETTE.deep; ctx.fillRect(0, 0, VIEW.width, VIEW.height); }
   const vg = ctx.createRadialGradient(640, 400, 200, 640, 400, 760);
-  vg.addColorStop(0, 'rgba(4,26,56,0)');
-  vg.addColorStop(1, 'rgba(4,26,56,0.6)');
+  vg.addColorStop(0, 'rgba(13,5,40,0)');
+  vg.addColorStop(1, 'rgba(13,5,40,0.6)');
   ctx.fillStyle = vg;
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
 
@@ -85,9 +93,11 @@ export function drawTitle(ctx, state) {
   ctx.font = FONT(84);
   ctx.fillStyle = PALETTE.gold;
   ctx.fillText('DRIFTLINE', 640, 320);
+  // The menu's headline rides a wide chevron banner plate.
+  bannerPlate(ctx, 640, 372, 820, 74, PALETTE.gold);
   ctx.font = SANS(16, false);
   ctx.fillStyle = PALETTE.pale;
-  ctx.fillText('A PAINTED STAR-CHART SURVEY  ·  SURVEY SHIP KESTREL  ·  SECTOR 7G', 640, 352);
+  ctx.fillText('A PAINTED STAR-CHART SURVEY  ·  SURVEY SHIP KESTREL  ·  SECTOR 7G', 640, 358);
   ctx.font = FONT(18);
   ctx.fillStyle = PALETTE.cream;
   ctx.fillText(BANNER.headline, 640, 392);
@@ -137,6 +147,7 @@ function drawHowTo(ctx, state) {
   ctx.fillRect(x, y, w, h);
   ctx.strokeStyle = PALETTE.gold;
   ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  bannerPlate(ctx, x + 138, y + 36, 248, 46, PALETTE.gold);
   ctx.textAlign = 'left';
   ctx.font = FONT(26);
   ctx.fillStyle = PALETTE.gold;
@@ -183,6 +194,7 @@ function drawRecords(ctx, state) {
   ctx.fillRect(x, y, w, h);
   ctx.strokeStyle = PALETTE.gold;
   ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  bannerPlate(ctx, x + 176, y + 36, 324, 46, PALETTE.gold);
   ctx.textAlign = 'left';
   ctx.font = FONT(26);
   ctx.fillStyle = PALETTE.gold;
@@ -211,7 +223,7 @@ export function drawEnd(ctx, state) {
   const neb = sprite('nebula');
   if (neb) ctx.drawImage(neb, 0, 0, VIEW.width, VIEW.height);
   else { ctx.fillStyle = PALETTE.deep; ctx.fillRect(0, 0, VIEW.width, VIEW.height); }
-  ctx.fillStyle = 'rgba(4, 26, 56, 0.82)';
+  ctx.fillStyle = 'rgba(10, 8, 44, 0.82)';
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
   const w = 780, h = 584, x = (VIEW.width - w) / 2, y = (VIEW.height - h) / 2;
   ctx.fillStyle = PALETTE.panel;
@@ -219,6 +231,8 @@ export function drawEnd(ctx, state) {
   ctx.strokeStyle = state.over.kind === 'win' ? PALETTE.gold : PALETTE.red;
   ctx.lineWidth = 2;
   ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  // The end title rides a chevron banner plate, edged by the outcome.
+  bannerPlate(ctx, 640, y + 54, 620, 70, state.over.kind === 'win' ? PALETTE.gold : PALETTE.red);
   ctx.textAlign = 'center';
   ctx.font = FONT(44);
   ctx.fillStyle = state.over.kind === 'win' ? PALETTE.gold : PALETTE.red;
