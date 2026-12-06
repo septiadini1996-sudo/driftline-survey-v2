@@ -15,6 +15,7 @@ import { drawSurface } from './surface-view.js';
 import { drawFlightView } from './flight-view.js';
 import { kindsMet, kindsFiled, FAMILIES, FAMILY_LABEL, FORM_LABEL, kindKey, TOTAL_KINDS } from './atlas.js';
 import { materialsBanked } from './materials.js';
+import { ZONES } from './zones.js';
 
 const PLANET_TYPES = ['terran', 'ember', 'ice', 'garden'];
 
@@ -775,6 +776,58 @@ function drawVista(ctx, state) {
   ctx.restore();
 }
 
+// ---- the panorama field (v4.9) -------------------------------------------------
+// The whole universe as one painting (Cio's word, 7 Dec: "buatkan satu
+// screenshot yang menampilkan semua alam semestanya atau chart nya dengan
+// tampilan painted technique nya"): when a staged frame asks for the
+// panorama, the chart fits the entire sector between the rails, and the
+// field itself is finished as a painting — the ten zones laid down as
+// tinted countries with their names written on the land, pigment banks
+// across the whole sky in the vista's own hand, and the one sun's grade
+// over all of it, warm in the west and falling to indigo in the east, the
+// same light the surface breathes. Geography and decoration only: no
+// mechanic reads from this — the sites, their prices and every chart
+// instrument ride on top unchanged.
+const ZONE_TINTS = [
+  'rgba(255, 176, 84, 0.055)', 'rgba(150, 90, 220, 0.055)', 'rgba(240, 220, 170, 0.050)',
+  'rgba(90, 190, 140, 0.050)', 'rgba(245, 198, 29, 0.060)',
+  'rgba(70, 130, 200, 0.055)', 'rgba(60, 90, 190, 0.060)', 'rgba(220, 110, 60, 0.055)',
+  'rgba(170, 200, 230, 0.050)', 'rgba(255, 140, 90, 0.050)',
+];
+function drawPanoramaField(ctx, state) {
+  const s = state.panorama.s;
+  const cw = WORLD.w / 5, ch = WORLD.h / 2;
+  // The ten countries, tinted, their names written on the land.
+  for (let row = 0; row < 2; row += 1) {
+    for (let col = 0; col < 5; col += 1) {
+      const zx = WORLD.x + col * cw, zy = WORLD.y + row * ch;
+      ctx.fillStyle = ZONE_TINTS[row * 5 + col];
+      ctx.fillRect(zx, zy, cw, ch);
+      text(ctx, ZONES[row * 5 + col].name, zx + cw / 2, zy + 92, SANS(Math.round(10.5 / s)), 'rgba(217, 242, 251, 0.42)', 'center');
+    }
+  }
+  ctx.strokeStyle = 'rgba(217, 242, 251, 0.07)';
+  ctx.lineWidth = 1 / s;
+  for (let col = 1; col < 5; col += 1) {
+    ctx.beginPath(); ctx.moveTo(WORLD.x + col * cw, WORLD.y); ctx.lineTo(WORLD.x + col * cw, WORLD.y + WORLD.h); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.moveTo(WORLD.x, WORLD.y + ch); ctx.lineTo(WORLD.x + WORLD.w, WORLD.y + ch); ctx.stroke();
+  // Pigment banks across the whole sky — the vista's hand, sector-wide.
+  puffs(ctx, WORLD.x + WORLD.w * 0.22, WORLD.y + WORLD.h * 0.30, 620, 311, ['rgba(122, 60, 200, 0.13)', 'rgba(64, 40, 140, 0.11)'], 7);
+  puffs(ctx, WORLD.x + WORLD.w * 0.58, WORLD.y + WORLD.h * 0.72, 700, 337, ['rgba(170, 40, 150, 0.11)', 'rgba(52, 30, 120, 0.11)'], 7);
+  puffs(ctx, WORLD.x + WORLD.w * 0.84, WORLD.y + WORLD.h * 0.22, 540, 359, ['rgba(40, 140, 255, 0.11)', 'rgba(110, 50, 190, 0.09)'], 6);
+  puffs(ctx, WORLD.x + WORLD.w * 0.40, WORLD.y + WORLD.h * 0.88, 560, 383, ['rgba(200, 90, 40, 0.08)', 'rgba(24, 40, 110, 0.10)'], 6);
+  // The one sun's grade over the whole sector: warm at the sun's side,
+  // indigo where the light gives out — one light for the whole map.
+  const grade = ctx.createLinearGradient(WORLD.x, 0, WORLD.x + WORLD.w, 0);
+  grade.addColorStop(0, 'rgba(255, 150, 50, 0.10)');
+  grade.addColorStop(0.45, 'rgba(255, 150, 50, 0)');
+  grade.addColorStop(0.78, 'rgba(16, 6, 44, 0.08)');
+  grade.addColorStop(1, 'rgba(16, 6, 44, 0.17)');
+  ctx.fillStyle = grade;
+  ctx.fillRect(WORLD.x, WORLD.y, WORLD.w, WORLD.h);
+}
+
 // ---- the rings ---------------------------------------------------------------
 // Concentric pay bands around the Kestrel's starting point, drawn faint so
 // the painted worlds stay the heroes — but the bands and their prices are
@@ -885,19 +938,28 @@ function drawRingLabels(ctx, state) {
 
 function drawChart(ctx, state) {
   const cam = state.camera || { x: WORLD.x, y: WORLD.y };
+  const pano = state.panorama || null;
   ctx.save();
   ctx.beginPath();
   ctx.rect(CHART.x, CHART.y, CHART.w, CHART.h);
   ctx.clip();
   // ---- world space: everything below is drawn in world coordinates under
   // the camera transform, so the sector pans beneath the fixed chart frame.
+  // A staged panorama (v4.9) trades the camera for the whole-sector fit:
+  // the same world, the same drawing, one scale that holds all of it.
   ctx.save();
-  ctx.translate(CHART.x - cam.x, CHART.y - cam.y);
+  if (pano) {
+    ctx.translate(pano.ox, pano.oy);
+    ctx.scale(pano.s, pano.s);
+  } else {
+    ctx.translate(CHART.x - cam.x, CHART.y - cam.y);
+  }
   const neb = sprite('nebula');
   if (neb) ctx.drawImage(neb, WORLD.x, WORLD.y, WORLD.w, WORLD.h);
   else { ctx.fillStyle = PALETTE.deep; ctx.fillRect(WORLD.x, WORLD.y, WORLD.w, WORLD.h); }
 
   drawVista(ctx, state);
+  if (pano) drawPanoramaField(ctx, state);
   drawRings(ctx, state);
 
   // Visited route line.
@@ -997,7 +1059,7 @@ function drawChart(ctx, state) {
     // The route's price tag, riding its midpoint (the reference frame's
     // labelled objective line): distance in the open, in a dark chip.
     const distKm = Math.round(Math.hypot(selSite.x - state.ship.x, selSite.y - state.ship.y));
-    if (distKm > 130) {
+    if (distKm > 130 && !pano) {
       const mx = (state.ship.x + selSite.x) / 2;
       const my = (state.ship.y + selSite.y) / 2 - 12;
       const label = `${distKm} KM`;
@@ -1017,8 +1079,12 @@ function drawChart(ctx, state) {
     // Furniture occlusion (v4.3): a site the banner, a rail or the card
     // touches is not drawn at all — wholly behind the furniture, never
     // sliced by it. Its click target goes with it: no clicking through
-    // a panel at a world the panel covers.
-    if (siteOccluded(ctx, state, site)) continue;
+    // a panel at a world the panel covers. The panorama (v4.9) is the
+    // one exception, by the owner's word: the whole universe in one
+    // frame — the world is fitted between the rails, and every site is
+    // drawn, the glass furniture riding over the atlas as it does over
+    // any chart table.
+    if (!pano && siteOccluded(ctx, state, site)) continue;
     if (site.swallowed) {
       // The storm has it: a dark drowned silhouette under the weather.
       ctx.save();
@@ -1027,7 +1093,7 @@ function drawChart(ctx, state) {
       ctx.restore();
       ctx.fillStyle = 'rgba(4, 10, 24, 0.45)';
       ctx.beginPath(); ctx.arc(site.x, site.y, site.radius * 1.05, 0, Math.PI * 2); ctx.fill();
-      text(ctx, site.name, site.x, site.y + site.radius + 14, SANS(10), 'rgba(100,134,172,0.7)', 'center');
+      if (!pano) text(ctx, site.name, site.x, site.y + site.radius + 14, SANS(10), 'rgba(100,134,172,0.7)', 'center');
       continue;
     }
     const selected = state.selected === site.id;
@@ -1078,16 +1144,21 @@ function drawChart(ctx, state) {
       drawSprite(ctx, siteSpriteKey(site), site.x, site.y, site.radius * 2.1, rot);
       // The one sun over the chart's worlds too (v4.1): the terminator
       // stays fixed while the world turns beneath it, as light does.
-      seatShade(ctx, site.x, site.y, site.radius * 1.02);
+      // At panorama scale (v4.9) the terminator would drown a 25-pixel
+      // world in its own night — the little worlds keep their whole
+      // painted faces, and the field's one-sun grade does the lighting.
+      if (!pano) seatShade(ctx, site.x, site.y, site.radius * 1.02);
     } else {
       // Unscanned: a painted world veiled in shadow and nebula mist.
       drawVeiled(ctx, site, site.x, site.y, site.radius);
     }
-    // Name label under every site.
-    text(ctx, site.name, site.x, site.y + site.radius + 14, SANS(10), site.scanned ? PALETTE.cream : PALETTE.road, 'center');
-    if (site.type === 'cradle') {
-      // The gate's own tag under its name: the objective, named as a gate.
-      text(ctx, '— THE GATE —', site.x, site.y + site.radius + 28, SANS(9), PALETTE.cyan, 'center');
+    // Name label under every site (the panorama writes its own, below).
+    if (!pano) {
+      text(ctx, site.name, site.x, site.y + site.radius + 14, SANS(10), site.scanned ? PALETTE.cream : PALETTE.road, 'center');
+      if (site.type === 'cradle') {
+        // The gate's own tag under its name: the objective, named as a gate.
+        text(ctx, '— THE GATE —', site.x, site.y + site.radius + 28, SANS(9), PALETTE.cyan, 'center');
+      }
     }
     if (site.landed) {
       ctx.fillStyle = PALETTE.green;
@@ -1105,12 +1176,31 @@ function drawChart(ctx, state) {
       ctx.stroke();
       text(ctx, '!', site.x - site.radius + 4, site.y - site.radius + 7.5, SANS(9), '#FFFFFF', 'center');
     }
-    if (site.type !== 'cradle' && siteWorked(state, site)) {
+    if (!pano && site.type !== 'cradle' && siteWorked(state, site)) {
       const rate = ladeRateFor(state, site);
       if (rate > 0) text(ctx, `WORKED +${rate}/DAY`, site.x, site.y + site.radius + 27, SANS(8), PALETTE.green, 'center');
     }
     const [regX, regY] = worldToScreen(state, site.x - site.radius - 8, site.y - site.radius - 8);
     reg(state, 'site', regX, regY, (site.radius + 8) * 2, (site.radius + 8) * 2, { siteId: site.id });
+  }
+
+  // Panorama site labels (v4.9): at atlas scale a name under every one
+  // of the 144 worlds would be noise — the names that carry the story
+  // are written in screen-sized letters over their worlds instead: the
+  // selected, the landed (with their ✓), and THE GATE with its tag.
+  if (pano) {
+    const fs = Math.round(9.5 / pano.s);
+    for (const site of state.sector.sites) {
+      if (site.swallowed) continue;
+      const isSel = state.selected === site.id;
+      if (!isSel && !site.landed && site.type !== 'cradle') continue;
+      const ly = site.y + site.radius + 13 / pano.s;
+      text(ctx, site.landed && site.type !== 'cradle' ? `${site.name} ✓` : site.name, site.x, ly, SANS(fs),
+        isSel || site.type === 'cradle' ? PALETTE.gold : PALETTE.cream, 'center');
+      if (site.type === 'cradle') {
+        text(ctx, '— THE GATE —', site.x, ly + 12 / pano.s, SANS(Math.round(8.5 / pano.s)), PALETTE.cyan, 'center');
+      }
+    }
   }
 
   // Scan rings that answer.
@@ -1181,7 +1271,7 @@ function drawChart(ctx, state) {
   // covers, she waits behind it whole rather than leaking out sliced.
   const [shipSx, shipSy] = worldToScreen(state, ship.x, ship.y);
   const shipHalf = SHIP_DRAW / 2 + 6;
-  const shipOccluded = furnitureRects(state).some((r) => rectsHit(
+  const shipOccluded = !pano && furnitureRects(state).some((r) => rectsHit(
     { x: shipSx - shipHalf, y: shipSy - shipHalf, w: shipHalf * 2, h: shipHalf * 2 }, r));
   if (state.plume > 0 && !shipOccluded) {
     // Engine light: a warm halo at the stern whenever the drive burns.
@@ -1240,17 +1330,20 @@ function drawChart(ctx, state) {
     // A world beyond the current view gets the edge arrow, not a callout.
     if (sx < CHART.x - 30 || sx > CHART.x + CHART.w + 30 || sy < CHART.y - 30 || sy > CHART.y + CHART.h + 30) continue;
     const cw = 168;
+    const sr = pano ? s.radius * pano.s : s.radius; // the disc's screen radius
     let cx = Math.min(Math.max(sx - cw / 2, CHART.x + 202), CHART.x + CHART.w - cw - 202);
-    let cy = sy - s.radius - 58;
-    if (cy < CHART.y + 4) cy = sy + s.radius + 8;
+    let cy = sy - sr - 58;
+    if (cy < CHART.y + 4) cy = sy + sr + 8;
     const overlaps = () => placed.some((r) => cx < r.x + r.w && cx + cw > r.x && cy < r.y + r.h && cy + 50 > r.y);
     // A callout is furniture too, and sits under the banner and the card:
     // a card they slice is the same defect. Try the staggered spots in
     // order; a callout with no clean spot is not drawn.
     const blocked = () => overlaps()
       || furnitureRects(state).some((r) => rectsHit({ x: cx, y: cy, w: cw, h: 50 }, r));
-    if (blocked()) cy = sy + s.radius + 8;
-    if (blocked()) cy = Math.min(sy - s.radius - 58 + 56, CHART.y + CHART.h - 54);
+    if (blocked()) cy = sy + sr + 8;
+    if (blocked()) cy = Math.min(sy - sr - 58 + 56, CHART.y + CHART.h - 54);
+    if (blocked() && pano) cy = sy + sr + 64; // the atlas has room below its worlds
+    if (blocked() && pano) cy = sy - sr - 114; // or above, clear of the banner
     if (blocked()) continue;
     placed.push({ x: cx, y: cy, w: cw, h: 50 });
     labelGlass(ctx, cx, cy, cw, 50, PALETTE.gold);
@@ -1297,8 +1390,9 @@ function drawEdgeArrows(ctx, state) {
     const [sx, sy] = worldToScreen(state, t.site.x, t.site.y);
     const inView = sx > CHART.x + 8 && sx < CHART.x + CHART.w - 8 && sy > CHART.y + 8 && sy < CHART.y + CHART.h - 8;
     // A target the furniture covers is as lost as one off-screen: the
-    // arrow speaks for it (v4.3).
-    if (inView && !siteOccluded(ctx, state, t.site)) continue;
+    // arrow speaks for it (v4.3). In the panorama every target is on the
+    // field by construction, so the arrow simply stands down.
+    if (inView && (state.panorama || !siteOccluded(ctx, state, t.site))) continue;
     const ang = Math.atan2(sy - cyp, sx - cxp);
     // The rim inside the floating rails: an arrow under the glass is lost.
     // The top clamp clears the sector banner, which rides the chart's top

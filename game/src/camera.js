@@ -22,8 +22,14 @@ export function snapCamera(state) {
   state.camera = makeCamera(state.ship.x, state.ship.y);
 }
 
-/** World -> screen (chart) coordinates under the state's camera. */
+/** World -> screen (chart) coordinates under the state's camera. A staged
+ * panorama frame (v4.9) carries its own whole-sector mapping instead:
+ * the entire WORLD fitted between the chart's rails at one scale. */
 export function worldToScreen(state, wx, wy) {
+  if (state.panorama) {
+    return [state.panorama.ox + (wx - WORLD.x) * state.panorama.s,
+      state.panorama.oy + (wy - WORLD.y) * state.panorama.s];
+  }
   const cam = state.camera || { x: WORLD.x, y: WORLD.y };
   return [wx - cam.x + CHART.x, wy - cam.y + CHART.y];
 }

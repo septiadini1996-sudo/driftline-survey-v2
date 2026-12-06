@@ -4,7 +4,7 @@
 // game's own actions — scan, jump, dock, decide — from a fixed seed, so the frame
 // is what a real survey looks like at that moment, with only the fuel/day numbers
 // set to the dossier's staged values.
-import { ECON, SURFACE } from './config.js';
+import { ECON, SURFACE, CHART, WORLD } from './config.js';
 import { siteById } from './chart.js';
 import { stepShip, jumpCost, inDockRange, inScanRange } from './physics.js';
 import { scanSite, scanCostFor } from './scan.js';
@@ -520,6 +520,17 @@ export function stageShot(state, name) {
     state.day = 9;
     state.sector.windDay = 3;
     stormRefresh(state); // the staged day is the storm's day too
+    // v4.9 (Cio's word, 7 Dec): this frame is the whole universe at
+    // once — the panorama. The entire WORLD fitted between the chart's
+    // rails at one scale, so all 144 sites stand on one painted field;
+    // the survey above is untouched, every number the frame already
+    // carried rides over the atlas unchanged.
+    const ps = Math.min((CHART.w - 396) / WORLD.w, (CHART.h - 16) / WORLD.h);
+    state.panorama = {
+      s: ps,
+      ox: CHART.x + 198 + (CHART.w - 396 - (WORLD.w - WORLD.x) * ps) / 2,
+      oy: CHART.y + 8 + (CHART.h - 16 - (WORLD.h - WORLD.y) * ps) / 2,
+    };
     return;
   }
   if (name === 'atlas') {
