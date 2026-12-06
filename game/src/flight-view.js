@@ -70,6 +70,52 @@ function halo(ctx, x, y, r, color) {
   ctx.fillRect(x - r, y - r, r * 2, r * 2);
 }
 
+/** A deterministic 0..1 hash — the painter's seeded hand (v4.1). */
+function hs(n) { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }
+
+/** A painted cloud bank (v4.1): a seeded cluster of soft puffs, irregular
+ *  at the edges the way paint is — never one smooth radial wash. */
+function puffs(ctx, cx, cy, r, seed, cols, n = 6) {
+  for (let i = 0; i < n; i += 1) {
+    const a = hs(seed + i * 3.1) * Math.PI * 2;
+    const d = hs(seed + i * 5.7) * 0.48;
+    const px = cx + Math.cos(a) * d * r;
+    const py = cy + Math.sin(a) * d * r * 0.62;
+    const pr = r * (0.40 + hs(seed + i * 7.3) * 0.40);
+    const g = ctx.createRadialGradient(px, py, 1, px, py, pr);
+    g.addColorStop(0, cols[i % cols.length]);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+  }
+}
+
+/** Seat a painted world in the one sun (v4.1): warm light breathing on the
+ *  west limb, the indigo terminator gathering over the east, a lit rim. */
+function seatShade(ctx, x, y, r) {
+  const g = ctx.createRadialGradient(x - r * 0.38, y - r * 0.30, r * 0.08, x, y, r * 1.03);
+  g.addColorStop(0, 'rgba(255, 190, 110, 0.10)');
+  g.addColorStop(0.48, 'rgba(0, 0, 0, 0)');
+  g.addColorStop(0.80, 'rgba(8, 6, 40, 0.15)');
+  g.addColorStop(0.92, 'rgba(8, 6, 40, 0.26)');
+  g.addColorStop(1, 'rgba(8, 6, 40, 0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 214, 150, 0.30)';
+  ctx.lineWidth = Math.max(1.2, r * 0.028);
+  ctx.beginPath(); ctx.arc(x, y, r * 0.985, Math.PI * 0.95, Math.PI * 1.55); ctx.stroke();
+}
+
+/** The soft shadow a world throws east, away from the sun (v4.1). */
+function seatShadow(ctx, x, y, r) {
+  const sx = x + r * 0.24; const sy = y + r * 0.30;
+  const g = ctx.createRadialGradient(sx, sy, r * 0.1, sx, sy, r * 1.3);
+  g.addColorStop(0, 'rgba(2, 4, 16, 0.32)');
+  g.addColorStop(1, 'rgba(2, 4, 16, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(sx - r * 1.3, sy - r * 1.3, r * 2.6, r * 2.6);
+}
+
 // ---- the painted instruments --------------------------------------------------
 // The HUD's icons, redrawn as instruments rather than glyphs (owner's
 // verdict, 6 Dec): every one keeps the flat drawing's centre and footprint
@@ -461,6 +507,18 @@ function drawFlightVista(ctx, state, cam) {
     ctx.globalAlpha = 1;
     ctx.fillStyle = 'rgba(4, 8, 26, 0.22)';
     ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    // The nebula deepened into a place (v4.1): far indigo haze banks, mid
+    // violet banks carrying a breath of the west sun's warmth, and near
+    // dark silhouettes at the frame's edges — layered depth in front of
+    // the painted backdrop, all seeded puff clusters, no smooth wash.
+    const par = -((cam.x * 0.02) % 90);
+    puffs(ctx, 250 + par, 110, 310, 11, ['rgba(64, 40, 140, 0.10)', 'rgba(40, 60, 160, 0.08)'], 7);
+    puffs(ctx, 1050 + par, 650, 350, 23, ['rgba(52, 30, 120, 0.10)', 'rgba(24, 40, 110, 0.09)'], 7);
+    puffs(ctx, 905 + par, 120, 270, 37, ['rgba(150, 60, 170, 0.10)', 'rgba(110, 50, 190, 0.09)', 'rgba(255, 166, 88, 0.05)'], 7);
+    puffs(ctx, 320 + par, 665, 290, 41, ['rgba(140, 50, 160, 0.09)', 'rgba(90, 40, 170, 0.10)', 'rgba(255, 166, 88, 0.045)'], 7);
+    puffs(ctx, 55, 430, 300, 53, ['rgba(3, 6, 22, 0.16)', 'rgba(6, 8, 30, 0.13)'], 6);
+    puffs(ctx, 1245, 320, 330, 67, ['rgba(3, 6, 22, 0.15)', 'rgba(8, 8, 34, 0.12)'], 6);
+    puffs(ctx, 640, -40, 350, 71, ['rgba(3, 6, 22, 0.13)'], 5);
   }
   ctx.save();
   ctx.translate(VIEW.width / 2, VIEW.height / 2);
@@ -475,15 +533,21 @@ function drawFlightVista(ctx, state, cam) {
     [0.03, 0.48, 300, 'rgba(110, 50, 210, 0.16)'],
     [0.97, 0.38, 310, 'rgba(50, 40, 200, 0.15)'],
   ];
-  for (const [fx, fy, r, c] of clouds) {
-    const gx = WORLD.x + fx * WORLD.w;
-    const gy = WORLD.y + fy * WORLD.h;
-    const g = ctx.createRadialGradient(gx, gy, 10, gx, gy, r);
-    g.addColorStop(0, c);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(gx - r, gy - r, r * 2, r * 2);
+  clouds.forEach(([fx, fy, r, c], ci) => {
+    // Each anchor blooms into a seeded puff cluster (v4.1), so the cloud
+    // has a painted edge instead of one smooth radial falloff.
+    puffs(ctx, WORLD.x + fx * WORLD.w, WORLD.y + fy * WORLD.h, r, 100 + ci * 17, [c, c], 5);
+  });
+  // A grain of far stars under the bright field (v4.1): density and size
+  // fall away so the sky has depth, not a uniform sprinkle.
+  for (let i = 0; i < 46; i += 1) {
+    const sx = WORLD.x + hs(i * 3.3) * WORLD.w;
+    const sy = WORLD.y + hs(i * 7.7) * WORLD.h;
+    ctx.globalAlpha = 0.05 + hs(i * 9.4) * 0.15;
+    ctx.fillStyle = PALETTE.pale;
+    ctx.fillRect(sx, sy, 1, 1);
   }
+  ctx.globalAlpha = 1;
   // The deep starfield.
   for (let i = 0; i < 80; i += 1) {
     const sx = WORLD.x + ((i * 211.3) % WORLD.w);
@@ -517,8 +581,10 @@ function drawFlightVista(ctx, state, cam) {
     const a0 = -2.4 + i * 0.5 + Math.sin(state.time * 0.5 + i) * 0.08;
     ctx.beginPath(); ctx.arc(sunX, sunY, sunR + 6 + i * 7, a0, a0 + 0.55); ctx.stroke();
   }
-  // The banded giant, high in the west.
+  // The banded giant, high in the west — seated in the same sun (v4.1).
+  seatShadow(ctx, WORLD.x + WORLD.w * 0.30, WORLD.y + 116, 158);
   drawSprite(ctx, 'terran', WORLD.x + WORLD.w * 0.30, WORLD.y + 116, 330, 0);
+  seatShade(ctx, WORLD.x + WORLD.w * 0.30, WORLD.y + 116, 158);
   // The ringed giant, high in the east: rings behind, planet, rings in front.
   const rgX = WORLD.x + WORLD.w * 0.72;
   const rgY = WORLD.y + 118;
@@ -553,6 +619,15 @@ function drawFlightVista(ctx, state, cam) {
   shade.addColorStop(1, 'rgba(4, 16, 44, 0)');
   ctx.fillStyle = shade;
   ctx.beginPath(); ctx.arc(rgX, rgY, rgS * 0.5, 0, Math.PI * 2); ctx.fill();
+  // The same sun catches the crystal giant's west limb (v4.1).
+  ctx.strokeStyle = 'rgba(255, 214, 150, 0.26)';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.arc(rgX, rgY, rgS * 0.492, Math.PI * 0.98, Math.PI * 1.52); ctx.stroke();
+  // Light haze in front of the giant (v4.1, second pass): seeded indigo
+  // puffs drift across its lower east, so the bright portrait sits
+  // BEHIND weather in the same world instead of glowing on top of it.
+  puffs(ctx, rgX + rgS * 0.16, rgY + rgS * 0.14, rgS * 0.62, 211, ['rgba(52, 40, 130, 0.10)', 'rgba(30, 50, 130, 0.09)'], 6);
+  puffs(ctx, rgX - rgS * 0.30, rgY + rgS * 0.30, rgS * 0.5, 227, ['rgba(90, 50, 160, 0.08)'], 5);
   ctx.save();
   ctx.translate(rgX, rgY);
   ctx.scale(1, 0.34);
@@ -585,6 +660,18 @@ function drawFlightWorld(ctx, state, cam) {
     ctx.strokeStyle = 'rgba(255, 90, 78, 0.7)';
     ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.moveTo(fx, cam.y - viewR); ctx.lineTo(fx, cam.y + viewR); ctx.stroke();
+    // The front as weather (v4.1): seeded ember puffs boiling along the
+    // line, so the wall reads as a storm, not a gradient with an edge.
+    for (let i = 0; i < 16; i += 1) {
+      const py2 = cam.y - viewR + (i / 15) * viewR * 2 + (hs(i * 3.7) - 0.5) * 70;
+      const pr = 60 + hs(i * 7.9) * 130;
+      const px2 = fx - 26 - hs(i * 5.3) * 200;
+      const pg = ctx.createRadialGradient(px2, py2, 4, px2, py2, pr);
+      pg.addColorStop(0, `rgba(172, 46, 20, ${0.10 + hs(i * 9.1) * 0.09})`);
+      pg.addColorStop(1, 'rgba(120, 16, 8, 0)');
+      ctx.fillStyle = pg;
+      ctx.fillRect(px2 - pr, py2 - pr, pr * 2, pr * 2);
+    }
   }
 
   // Asteroids on their slow crossings — the chart's own seeded rocks.
@@ -606,9 +693,29 @@ function drawFlightWorld(ctx, state, cam) {
       else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
     }
     ctx.closePath();
-    ctx.fillStyle = '#123E6E';
+    // Lit stone (v4.1): a west-lit gradient body, one dark facet folded
+    // away from the sun on the east, one warm facet catching it — no
+    // more flat navy cut-outs drifting through a painted sky.
+    const ag = ctx.createLinearGradient(-r, 0, r, 0);
+    ag.addColorStop(0, '#4878AC');
+    ag.addColorStop(0.45, '#1D4E7E');
+    ag.addColorStop(1, '#081F3E');
+    ctx.fillStyle = ag;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(217, 242, 251, 0.55)';
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(3, 10, 26, 0.40)';
+    ctx.beginPath();
+    ctx.moveTo(r * 0.02, -r * 1.05); ctx.lineTo(r * 1.05, -r * 0.35);
+    ctx.lineTo(r * 1.05, r * 0.9); ctx.lineTo(-r * 0.2, r * 0.6);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255, 205, 140, 0.20)';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.95, -r * 0.45); ctx.lineTo(-r * 0.25, -r * 0.8);
+    ctx.lineTo(-r * 0.1, -r * 0.05); ctx.lineTo(-r * 0.8, r * 0.25);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(8, 22, 44, 0.85)';
     ctx.lineWidth = 1.2;
     ctx.stroke();
     ctx.restore();
@@ -634,7 +741,9 @@ function drawFlightWorld(ctx, state, cam) {
     if (site.swallowed) continue;
     if (Math.abs(site.x - cam.x) > viewR || Math.abs(site.y - cam.y) > viewR) continue;
     if (!site.scanned) {
+      seatShadow(ctx, site.x, site.y, site.radius * 1.06);
       drawSprite(ctx, VEILED_KEYS[site.id % VEILED_KEYS.length], site.x, site.y, site.radius * 2.15, 0);
+      seatShade(ctx, site.x, site.y, site.radius * 1.04);
       ctx.strokeStyle = 'rgba(217, 242, 251, 0.6)';
       ctx.setLineDash([3, 4]);
       ctx.lineWidth = 1.4;
@@ -642,7 +751,9 @@ function drawFlightWorld(ctx, state, cam) {
       ctx.setLineDash([]);
       continue;
     }
+    seatShadow(ctx, site.x, site.y, site.radius * 1.04);
     drawSprite(ctx, siteSpriteKey(site), site.x, site.y, site.radius * 2.1, 0);
+    seatShade(ctx, site.x, site.y, site.radius * 1.02);
     if (site.landed) {
       ctx.fillStyle = PALETTE.green;
       ctx.beginPath(); ctx.arc(site.x + site.radius - 4, site.y - site.radius + 4, 7, 0, Math.PI * 2); ctx.fill();
@@ -729,14 +840,16 @@ function drawFlightWorld(ctx, state, cam) {
   if (state.travel) {
     const a = Math.atan2(state.travel.toY - state.travel.fromY, state.travel.toX - state.travel.fromX);
     ctx.save();
-    ctx.strokeStyle = 'rgba(217, 242, 251, 0.45)';
+    // Streaks as light, not ruling (v4.1): fewer, softer, varied lengths.
+    ctx.strokeStyle = 'rgba(217, 242, 251, 0.30)';
     ctx.lineWidth = 2;
-    for (let i = 0; i < 26; i += 1) {
+    for (let i = 0; i < 20; i += 1) {
       const sx = (i * 173.3 + state.time * 620) % VIEW.width;
       const sy = (i * 97.7) % VIEW.height;
+      const len = 38 - (i % 4) * 7;
       ctx.beginPath();
       ctx.moveTo(sx, sy);
-      ctx.lineTo(sx - Math.cos(a) * 34, sy - Math.sin(a) * 34);
+      ctx.lineTo(sx - Math.cos(a) * len, sy - Math.sin(a) * len);
       ctx.stroke();
     }
     ctx.restore();

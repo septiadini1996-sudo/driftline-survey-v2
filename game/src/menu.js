@@ -17,6 +17,9 @@ const RECORDS_KEY = 'driftline-records-v2';
 const FONT = (px, bold = true) => `${bold ? '700 ' : ''}${px}px Georgia, 'Times New Roman', serif`;
 const SANS = (px, bold = true) => `${bold ? '700 ' : ''}${px}px Verdana, Geneva, sans-serif`;
 
+/** A deterministic 0..1 hash — the painter's seeded hand (v4.1). */
+function hs(n) { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }
+
 export function loadRecords() {
   try {
     return JSON.parse(localStorage.getItem(RECORDS_KEY) || '[]');
@@ -322,10 +325,36 @@ export function drawEnd(ctx, state) {
   endShade.addColorStop(1, 'rgba(16, 6, 44, 0.20)');
   ctx.fillStyle = endShade;
   ctx.fillRect(x, y, w, h);
+  // Painted material (v4.1): the ledger panel is pigment, not flat navy —
+  // seeded mottling through its body, warm flecks near the sun's corner,
+  // so the panel belongs to the same painted family as the glass.
+  for (let i = 0; i < 24; i += 1) {
+    const mx = x + hs(i * 7.13) * w;
+    const my = y + hs(i * 3.71) * h;
+    const mr = 40 + hs(i * 5.37) * 120;
+    const mg = ctx.createRadialGradient(mx, my, 1, mx, my, mr);
+    mg.addColorStop(0, i % 5 === 0 ? 'rgba(255, 166, 88, 0.05)' : i % 2 ? 'rgba(70, 110, 190, 0.06)' : 'rgba(14, 8, 44, 0.07)');
+    mg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = mg;
+    ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+  }
   ctx.restore();
   ctx.strokeStyle = state.over.kind === 'win' ? PALETTE.gold : PALETTE.red;
   ctx.lineWidth = 2;
   ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  // The inner hairline and corner ticks of a framed plate (v4.1).
+  ctx.strokeStyle = 'rgba(140, 220, 255, 0.16)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 7.5, y + 7.5, w - 15, h - 15);
+  ctx.strokeStyle = state.over.kind === 'win' ? 'rgba(245, 198, 29, 0.65)' : 'rgba(255, 90, 78, 0.65)';
+  ctx.lineWidth = 2;
+  for (const [cxp, cyp, dx, dy] of [[x + 4, y + 4, 1, 1], [x + w - 4, y + 4, -1, 1], [x + 4, y + h - 4, 1, -1], [x + w - 4, y + h - 4, -1, -1]]) {
+    ctx.beginPath();
+    ctx.moveTo(cxp + dx * 16, cyp);
+    ctx.lineTo(cxp, cyp);
+    ctx.lineTo(cxp, cyp + dy * 16);
+    ctx.stroke();
+  }
   // The end title rides a chevron banner plate, edged by the outcome.
   bannerPlate(ctx, 640, y + 54, 620, 70, state.over.kind === 'win' ? PALETTE.gold : PALETTE.red);
   ctx.textAlign = 'center';
@@ -421,6 +450,21 @@ export function drawEnd(ctx, state) {
   const mx = x + w - 296, my = y + 150, mw = 256, mh = 196;
   ctx.fillStyle = 'rgba(4, 26, 56, 0.9)';
   ctx.fillRect(mx, my, mw, mh);
+  // The route map as a painted instrument (v4.1): the sector's nebula
+  // breathes inside its box — violet banks under the dots, warm west.
+  ctx.save();
+  ctx.beginPath(); ctx.rect(mx + 1, my + 1, mw - 2, mh - 2); ctx.clip();
+  for (let i = 0; i < 7; i += 1) {
+    const bx = mx + hs(i * 6.3 + 2) * mw;
+    const by = my + hs(i * 4.1 + 5) * mh;
+    const br = 26 + hs(i * 8.9) * 52;
+    const bg = ctx.createRadialGradient(bx, by, 1, bx, by, br);
+    bg.addColorStop(0, i % 3 === 0 ? 'rgba(255, 166, 88, 0.06)' : i % 2 ? 'rgba(120, 60, 200, 0.13)' : 'rgba(40, 90, 200, 0.11)');
+    bg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = bg;
+    ctx.fillRect(bx - br, by - br, br * 2, br * 2);
+  }
+  ctx.restore();
   ctx.strokeStyle = PALETTE.panelEdge;
   ctx.lineWidth = 1.5;
   ctx.strokeRect(mx + 0.5, my + 0.5, mw - 1, mh - 1);

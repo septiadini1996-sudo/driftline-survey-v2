@@ -29,6 +29,51 @@ export const HAS_TOUCH = (typeof window !== 'undefined') && (
 );
 
 const FONT = (px, bold = true) => `${bold ? '700 ' : ''}${px}px Georgia, 'Times New Roman', serif`;
+
+// A deterministic 0..1 hash and a seeded puff-cluster painter (v4.1): the
+// painted texture shared by the glass, the plates and the nebula banks —
+// irregular clusters of soft pigment, never one smooth radial wash.
+function hs(n) { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }
+
+/** Seat a painted world in the one sun (v4.1): warm west light, the indigo
+ *  terminator over the east, a lit rim — the flight view's own grade. */
+function seatShade(ctx, x, y, r) {
+  const g = ctx.createRadialGradient(x - r * 0.38, y - r * 0.30, r * 0.08, x, y, r * 1.03);
+  g.addColorStop(0, 'rgba(255, 190, 110, 0.10)');
+  g.addColorStop(0.48, 'rgba(0, 0, 0, 0)');
+  g.addColorStop(0.80, 'rgba(8, 6, 40, 0.15)');
+  g.addColorStop(0.92, 'rgba(8, 6, 40, 0.26)');
+  g.addColorStop(1, 'rgba(8, 6, 40, 0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 214, 150, 0.30)';
+  ctx.lineWidth = Math.max(1.2, r * 0.028);
+  ctx.beginPath(); ctx.arc(x, y, r * 0.985, Math.PI * 0.95, Math.PI * 1.55); ctx.stroke();
+}
+
+/** The soft shadow a world throws east, away from the sun (v4.1). */
+function seatShadow(ctx, x, y, r) {
+  const sx = x + r * 0.24; const sy = y + r * 0.30;
+  const g = ctx.createRadialGradient(sx, sy, r * 0.1, sx, sy, r * 1.3);
+  g.addColorStop(0, 'rgba(2, 4, 16, 0.32)');
+  g.addColorStop(1, 'rgba(2, 4, 16, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(sx - r * 1.3, sy - r * 1.3, r * 2.6, r * 2.6);
+}
+function puffs(ctx, cx, cy, r, seed, cols, n = 6) {
+  for (let i = 0; i < n; i += 1) {
+    const a = hs(seed + i * 3.1) * Math.PI * 2;
+    const d = hs(seed + i * 5.7) * 0.48;
+    const px = cx + Math.cos(a) * d * r;
+    const py = cy + Math.sin(a) * d * r * 0.62;
+    const pr = r * (0.40 + hs(seed + i * 7.3) * 0.40);
+    const g = ctx.createRadialGradient(px, py, 1, px, py, pr);
+    g.addColorStop(0, cols[i % cols.length]);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+  }
+}
 const SANS = (px, bold = true) => `${bold ? '700 ' : ''}${px}px Verdana, Geneva, sans-serif`;
 
 // Clickable regions registered while drawing; main.js dispatches clicks through them.
@@ -90,6 +135,19 @@ function glass(ctx, x, y, w, h, edge = PALETTE.glassEdge, cut = 12) {
   duskShade.addColorStop(1, 'rgba(16, 6, 44, 0.24)');
   ctx.fillStyle = duskShade;
   ctx.fillRect(x, y, w, h);
+  // Painted pigment in the glass (v4.1): seeded soft mottling, placed by
+  // the panel's own position so every panel keeps its own stable grain —
+  // lit material with a hand in it, not flat translucent navy.
+  for (let i = 0; i < 6; i += 1) {
+    const mx = x + hs(x * 0.13 + y * 0.29 + i * 7.7) * w;
+    const my = y + hs(x * 0.31 + y * 0.11 + i * 5.3) * h;
+    const mr = Math.max(w, h) * (0.16 + hs(i * 3.9 + x * 0.7) * 0.22);
+    const mg = ctx.createRadialGradient(mx, my, 1, mx, my, mr);
+    mg.addColorStop(0, i % 3 === 2 ? 'rgba(70, 110, 190, 0.07)' : 'rgba(16, 10, 52, 0.08)');
+    mg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = mg;
+    ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+  }
   ctx.restore();
 }
 
@@ -119,6 +177,17 @@ function railGlass(ctx, x, y, w, h) {
   ctx.clip();
   ctx.fillStyle = 'rgba(140, 220, 255, 0.05)';
   ctx.fillRect(x, y, w, 3);
+  // The rails carry the glass's pigment too (v4.1), fainter, same grain.
+  for (let i = 0; i < 5; i += 1) {
+    const mx = x + hs(x * 0.17 + i * 9.1) * w;
+    const my = y + hs(y * 0.23 + i * 6.7) * h;
+    const mr = Math.max(w, h) * (0.14 + hs(i * 4.3 + y) * 0.2);
+    const mg = ctx.createRadialGradient(mx, my, 1, mx, my, mr);
+    mg.addColorStop(0, i % 3 === 2 ? 'rgba(70, 110, 190, 0.05)' : 'rgba(16, 10, 52, 0.06)');
+    mg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = mg;
+    ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+  }
   ctx.restore();
 }
 
@@ -169,6 +238,10 @@ export function bannerPlate(ctx, cx, cy, w, h, edge = PALETTE.cyan) {
   ctx.clip();
   ctx.fillStyle = 'rgba(140, 220, 255, 0.12)';
   ctx.fillRect(cx - w / 2, cy - h / 2, w, 3);
+  // Pigment in the plate (v4.1): the banner is painted metal-glass, lit
+  // warm at its west end, dusking toward the east — the glass's family.
+  puffs(ctx, cx - w * 0.30, cy, h * 0.9, cx * 0.07 + cy, ['rgba(255, 166, 88, 0.06)', 'rgba(70, 110, 190, 0.05)'], 3);
+  puffs(ctx, cx + w * 0.28, cy, h * 0.9, cx * 0.11 + cy * 0.7, ['rgba(16, 10, 52, 0.09)'], 3);
   ctx.restore();
 }
 
@@ -334,6 +407,14 @@ function drawNebula(ctx, state) {
     ctx.fillStyle = PALETTE.deep;
     ctx.fillRect(0, 0, VIEW.width, VIEW.height);
   }
+  // Depth over the backdrop (v4.1): the same layered banks the flight
+  // view flies through — far haze, violet mid banks, dark near edges —
+  // so the chart and the flight read as one painted place.
+  puffs(ctx, 250, 110, 310, 11, ['rgba(64, 40, 140, 0.10)', 'rgba(40, 60, 160, 0.08)'], 7);
+  puffs(ctx, 1050, 650, 350, 23, ['rgba(52, 30, 120, 0.10)', 'rgba(24, 40, 110, 0.09)'], 7);
+  puffs(ctx, 905, 120, 270, 37, ['rgba(150, 60, 170, 0.09)', 'rgba(110, 50, 190, 0.08)', 'rgba(255, 166, 88, 0.045)'], 7);
+  puffs(ctx, 55, 430, 300, 53, ['rgba(3, 6, 22, 0.15)', 'rgba(6, 8, 30, 0.12)'], 6);
+  puffs(ctx, 1245, 320, 330, 67, ['rgba(3, 6, 22, 0.14)', 'rgba(8, 8, 34, 0.11)'], 6);
   // Twinkling stars, seeded so the frame is stable.
   ctx.save();
   for (let i = 0; i < 90; i += 1) {
@@ -528,15 +609,10 @@ function drawVista(ctx, state) {
     [0.03, 0.48, 300, 'rgba(110, 50, 210, 0.16)'],
     [0.97, 0.38, 310, 'rgba(50, 40, 200, 0.15)'],
   ];
-  for (const [fx, fy, r, c] of clouds) {
-    const gx = WORLD.x + fx * WORLD.w;
-    const gy = WORLD.y + fy * WORLD.h;
-    const g = ctx.createRadialGradient(gx, gy, 10, gx, gy, r);
-    g.addColorStop(0, c);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(gx - r, gy - r, r * 2, r * 2);
-  }
+  clouds.forEach(([fx, fy, r, c], ci) => {
+    // Seeded puff clusters (v4.1), as in the flight view: painted edges.
+    puffs(ctx, WORLD.x + fx * WORLD.w, WORLD.y + fy * WORLD.h, r, 100 + ci * 17, [c, c], 5);
+  });
   // A second, deeper starfield inside the chart, plus a few bright sparkles.
   for (let i = 0; i < 80; i += 1) {
     const sx = WORLD.x + ((i * 211.3) % WORLD.w);
@@ -881,7 +957,11 @@ function drawChart(ctx, state) {
       // Painted worlds turn slowly on their axes (v-next); stations and
       // wrecks hold their trim, only the four world types rotate.
       const rot = PLANET_TYPES.includes(site.type) ? state.time * (Math.PI * 2 / 140) * (site.id % 2 ? 1 : -1) : 0;
+      seatShadow(ctx, site.x, site.y, site.radius * 1.04);
       drawSprite(ctx, siteSpriteKey(site), site.x, site.y, site.radius * 2.1, rot);
+      // The one sun over the chart's worlds too (v4.1): the terminator
+      // stays fixed while the world turns beneath it, as light does.
+      seatShade(ctx, site.x, site.y, site.radius * 1.02);
     } else {
       // Unscanned: a painted world veiled in shadow and nebula mist.
       drawVeiled(ctx, site, site.x, site.y, site.radius);
@@ -1408,6 +1488,13 @@ function drawShop(ctx, state) {
   // SECTOR MAP — the whole sector's progress in its own glass box.
   const mm = { x: 820, y: SHOP.y + 9, w: 208, h: 66 };
   glass(ctx, mm.x, mm.y, mm.w, mm.h, PALETTE.glassSoft, 9);
+  // The map as a painted instrument (v4.1): a breath of the sector's own
+  // nebula under the dots, warm at the west edge where the sun stands.
+  ctx.save();
+  ctx.beginPath(); ctx.rect(mm.x + 2, mm.y + 2, mm.w - 4, mm.h - 4); ctx.clip();
+  puffs(ctx, mm.x + 42, mm.y + 42, 58, 7, ['rgba(150, 60, 170, 0.13)', 'rgba(255, 166, 88, 0.05)'], 4);
+  puffs(ctx, mm.x + 165, mm.y + 30, 55, 13, ['rgba(50, 90, 200, 0.12)', 'rgba(110, 50, 190, 0.10)'], 4);
+  ctx.restore();
   text(ctx, 'SECTOR MAP', mm.x + 10, mm.y + 15, SANS(9), PALETTE.gold);
   text(ctx, `DISCOVERIES ${discoveryCount(state)} / ${ECON.targetDiscoveries}`, mm.x + mm.w - 10, mm.y + 15, SANS(9), PALETTE.cream, 'right');
   const ship = state.ship;
