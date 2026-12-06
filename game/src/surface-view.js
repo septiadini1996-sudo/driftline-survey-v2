@@ -10,7 +10,7 @@ import { drawSprite, surfaceBackdrop, groundStrip } from './sprites.js';
 import { RARITY } from './discoveries.js';
 import { groundH, returnCost, atLander, FIND_ICONS, surfaceThemeFor } from './surface.js';
 import { kindsMet, TOTAL_KINDS } from './atlas.js';
-import { materialsBanked } from './materials.js';
+import { materialsBanked, materialKinds, TOTAL_MATERIALS } from './materials.js';
 import { finalScore } from './economy.js';
 import { text, button, reg, drawDiscoveryCard, drawFindIcon, HAS_TOUCH } from './render.js';
 
@@ -146,10 +146,13 @@ function slimGlass(ctx, x, y, w, h, edge) {
  * shared drawHud carries, at Luna's proportions — two light clusters
  * hugging the frame's edges, the ship's numbers west (SCIENCE · FUEL ·
  * DAY), the survey's east (SCORE · THE ATLAS · MENU), the top centre
- * left open to the sky. Under that open centre, the drive's cause-chain
- * rides on ONE slim line, small and light — the banner resized to the
- * reference's measure, a whisper instead of a slab. The chart keeps the
- * shared drawHud untouched; only the surface wears this cut. */
+ * left open to the sky. Under that open centre rides the drive's
+ * cause-chain banner — enlarged again in v4.7 on Cio's word ("perbesar
+ * lagi banner nya"), two lines of the same translucent glass: the chain
+ * itself, larger, and under it the material status as its own segment,
+ * the hold's kinds against the sector's 64, read from the live state.
+ * The chart keeps the shared drawHud untouched; only the surface wears
+ * this cut. */
 function drawSurfaceHud(ctx, state) {
   const py = 10, ph = 32;
   const mid = py + ph / 2 + 4.5;
@@ -196,19 +199,24 @@ function drawSurfaceHud(ctx, state) {
   text(ctx, `${kindsMet(state)} / ${TOTAL_KINDS} MET`, px + 153, mid, SANS(12), PALETTE.gold, 'right');
   reg(state, 'atlas', px, py, 164, ph);
   button(ctx, state, 'menu', 1200, py, 68, ph, 'MENU', { small: true });
-  // The chain banner, resized (v4.6): one slim line under the open
-  // centre — the surface's own cause and effect, in our words.
-  const bw = 430, bh = 23, bx = VIEW.width / 2 - bw / 2, byy = 52;
+  // The chain banner, enlarged (v4.7): two lines of the v4.6 glass under
+  // the open centre — the chain, bigger, and the material status riding
+  // as its own segment of the same strip, the live kinds over the 64.
+  const bw = 640, bh = 54, bx = VIEW.width / 2 - bw / 2, byy = 50;
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(bx, byy, bw, bh, 11);
-  ctx.fillStyle = 'rgba(3, 14, 34, 0.52)';
+  ctx.roundRect(bx, byy, bw, bh, 14);
+  ctx.fillStyle = 'rgba(3, 14, 34, 0.55)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(140, 220, 255, 0.30)';
+  ctx.strokeStyle = 'rgba(140, 220, 255, 0.32)';
   ctx.lineWidth = 1;
   ctx.stroke();
+  ctx.clip();
+  ctx.fillStyle = 'rgba(140, 220, 255, 0.07)';
+  ctx.fillRect(bx, byy, bw, 2);
   ctx.restore();
-  text(ctx, 'LAND ▸ DRIVE ▸ FINDS ▸ MATERIALS · FUEL ▸ THE WAY HOME', VIEW.width / 2, byy + 15.5, SANS(10), PALETTE.road, 'center');
+  text(ctx, 'LAND ▸ DRIVE ▸ FINDS ▸ MATERIALS · FUEL ▸ THE WAY HOME', VIEW.width / 2, byy + 23, SANS(13), PALETTE.cream, 'center');
+  text(ctx, `MATERIALS ${materialKinds(state)} / ${TOTAL_MATERIALS} BANKED`, VIEW.width / 2, byy + 43, SANS(12), PALETTE.gold, 'center');
 }
 
 export function drawSurface(ctx, state) {
