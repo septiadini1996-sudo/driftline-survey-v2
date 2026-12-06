@@ -77,6 +77,31 @@ function panel(ctx, x, y, w, h, edge = PALETTE.glassEdge) {
   glass(ctx, x, y, w, h, edge, 12);
 }
 
+// The rails in the light HUD's own language (Cio, 6 Dec): the chart's two
+// side rails and its bottom strip wear the chip row's glass — a thinner,
+// more translucent fill, the soft edge, the chips' smaller chamfer, a
+// fainter rim — so the painted sector breathes around them instead of
+// sitting behind slabs. Same rects, same contents, same click regions;
+// only the glass changed.
+function railGlass(ctx, x, y, w, h) {
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, 'rgba(14, 52, 102, 0.52)');
+  g.addColorStop(0.12, 'rgba(3, 17, 38, 0.62)');
+  g.addColorStop(1, 'rgba(3, 17, 38, 0.62)');
+  glassPath(ctx, x, y, w, h, 8);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.glassSoft;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.save();
+  glassPath(ctx, x + 1, y + 1, w - 2, h - 2, 7);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(140, 220, 255, 0.05)';
+  ctx.fillRect(x, y, w, 3);
+  ctx.restore();
+}
+
 // A small glass chip: the top bar's stat pills and tags ride in these.
 function chip(ctx, x, y, w, h, edge = PALETTE.glassSoft) {
   glass(ctx, x, y, w, h, edge, 8);
@@ -1057,7 +1082,7 @@ function drawEdgeArrows(ctx, state) {
 // gold; beneath them the SURVEY panel with its radar, and the three verbs
 // of the survey as buttons.
 function drawLeftPanel(ctx, state) {
-  panel(ctx, LEFT.x, LEFT.y, LEFT.w, LEFT.h);
+  railGlass(ctx, LEFT.x, LEFT.y, LEFT.w, LEFT.h);
   const px = LEFT.x + 10;
   const pw = LEFT.w - 20;
   let y = LEFT.y + 12;
@@ -1138,7 +1163,7 @@ function drawLeftPanel(ctx, state) {
 // list, and one gold verb to go there — over the log and the crew. (THE
 // STORM keeps its numbers in the bottom bar now, beside the sector map.)
 function drawRightPanel(ctx, state) {
-  panel(ctx, RIGHT.x, RIGHT.y, RIGHT.w, RIGHT.h);
+  railGlass(ctx, RIGHT.x, RIGHT.y, RIGHT.w, RIGHT.h);
   const px = RIGHT.x + 10;
   const pw = RIGHT.w - 20;
   let y = RIGHT.y + 12;
@@ -1308,15 +1333,18 @@ function drawUpgradeGlyph(ctx, id, x, y, color) {
 }
 
 function drawShop(ctx, state) {
+  // The strip in the light HUD's language too (Cio, 6 Dec): the slab is a
+  // translucent wash now, not a lid — the painting glows through it and
+  // its top edge is the chips' soft line. Same rect, same cards.
   const g = ctx.createLinearGradient(0, SHOP.y, 0, SHOP.y + SHOP.h);
-  g.addColorStop(0, 'rgba(10, 44, 88, 0.97)');
-  g.addColorStop(1, 'rgba(3, 17, 38, 0.97)');
+  g.addColorStop(0, 'rgba(10, 44, 88, 0.58)');
+  g.addColorStop(1, 'rgba(3, 17, 38, 0.74)');
   ctx.fillStyle = g;
   ctx.fillRect(0, SHOP.y, VIEW.width, SHOP.h);
-  ctx.strokeStyle = PALETTE.glassEdge;
+  ctx.strokeStyle = PALETTE.glassSoft;
   ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(0, SHOP.y + 0.5); ctx.lineTo(VIEW.width, SHOP.y + 0.5); ctx.stroke();
-  ctx.fillStyle = 'rgba(140, 220, 255, 0.10)';
+  ctx.fillStyle = 'rgba(140, 220, 255, 0.05)';
   ctx.fillRect(0, SHOP.y + 1, VIEW.width, 2);
 
   text(ctx, 'UPGRADES', 14, SHOP.y + 34, SANS(11), PALETTE.gold);

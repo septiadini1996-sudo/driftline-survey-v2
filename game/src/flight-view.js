@@ -155,7 +155,23 @@ function drawFlightVista(ctx, state, cam) {
     ctx.beginPath(); ctx.arc(0, 0, rgS * r, 0, Math.PI * 2); ctx.stroke();
   }
   ctx.restore();
+  // The crystal giant, calmed for the flight camera (Cio, 6 Dec): at this
+  // closeness its painted facets glitter into a field of sparkles, so the
+  // flight view draws the same portrait softened — a breath of blur, a
+  // cooler and dimmer cast — and lays one smooth shade over the sphere, so
+  // the facets read as depth under glass. The chart keeps the portrait as
+  // painted; only this vista retunes it.
+  ctx.save();
+  ctx.filter = 'blur(1.5px) brightness(0.94) saturate(0.84)';
   drawSprite(ctx, 'ice', rgX, rgY, rgS, 0);
+  ctx.restore();
+  const shade = ctx.createRadialGradient(rgX - rgS * 0.16, rgY - rgS * 0.18, rgS * 0.04, rgX, rgY, rgS * 0.5);
+  shade.addColorStop(0, 'rgba(190, 230, 255, 0.10)');
+  shade.addColorStop(0.55, 'rgba(20, 50, 110, 0.08)');
+  shade.addColorStop(0.85, 'rgba(4, 16, 44, 0.22)');
+  shade.addColorStop(1, 'rgba(4, 16, 44, 0)');
+  ctx.fillStyle = shade;
+  ctx.beginPath(); ctx.arc(rgX, rgY, rgS * 0.5, 0, Math.PI * 2); ctx.fill();
   ctx.save();
   ctx.translate(rgX, rgY);
   ctx.scale(1, 0.34);

@@ -630,8 +630,10 @@ export function stageShot(state, name) {
   // (only DEPOT NINE still veiled) and the autopilot's fifteen docks flown,
   // so the science, discoveries and standing grade on the light glass are
   // earned, not typed. The flight itself is the game's own jump sequence —
-  // the state tryJump builds — staged half-flown from TALOS toward
-  // MERIDIAN, the ringed giant hanging over the route. (The TALOS line
+  // the state tryJump builds — staged part-flown from TALOS toward
+  // MERIDIAN, the ringed giant hanging over the route, and frozen a breath
+  // short of halfway so the Kestrel's nose keeps clear air ahead of
+  // VERDANT's ring. (The TALOS line
   // keeps open sky around the ship; the WINTERDEEP line crossed PALE
   // CINDER's wreck field and buried the hull in debris.)
   const depot = state.sector.sites.find((s) => s.type === 'cache');
@@ -656,7 +658,7 @@ export function stageShot(state, name) {
   const toY = meridian.y;
   const dist = Math.hypot(toX - state.ship.x, toY - state.ship.y);
   const dur = Math.min(1.6, Math.max(0.7, dist / 420)); // the jump's own clamp
-  const t = dur * 0.52;
+  const t = dur * 0.44;
   state.travel = { siteId: meridian.id, fromX: state.ship.x, fromY: state.ship.y, toX, toY, t, dur };
   state.ship.x = state.travel.fromX + (toX - state.travel.fromX) * (t / dur);
   state.ship.y = state.travel.fromY + (toY - state.travel.fromY) * (t / dur);
