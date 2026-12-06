@@ -50,6 +50,7 @@ export function newState(seed = DEFAULT_SEED) {
     travel: null,
     card: null,
     surface: null,
+    flightView: false,
     artifacts: 0,
     surfTaken: {},
     // THE ATLAS (collection matrix): kinds met on the ground, kinds filed.
@@ -275,6 +276,7 @@ window.addEventListener('keydown', (e) => {
   keys[e.key.toLowerCase()] = true;
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(e.key.toLowerCase())) e.preventDefault();
   if (state.decision && (e.key === '1' || e.key === '2')) chooseDecision(state, parseInt(e.key, 10));
+  if (e.key.toLowerCase() === 'v' && state.screen === 'play' && !state.surface) state.flightView = !state.flightView;
   if (e.key.toLowerCase() === 'q') tryScan();
   if (e.key.toLowerCase() === 'e') tryJump();
   if (e.key.toLowerCase() === 'f') tryDock();

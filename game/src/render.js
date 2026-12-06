@@ -12,6 +12,7 @@ import { hazardFor, hazardActive, hazardNeutralized, jumpCostFor, landCostFor, G
 import { frontXAt, stormLevel, sitesStanding } from './storm.js';
 import { SURFACE_THEMES, FIND_ICONS, SURFACE_FINDS } from './surface.js';
 import { drawSurface } from './surface-view.js';
+import { drawFlightView } from './flight-view.js';
 import { kindsMet, kindsFiled, FAMILIES, FAMILY_LABEL, FORM_LABEL, kindKey, TOTAL_KINDS } from './atlas.js';
 import { materialsBanked } from './materials.js';
 
@@ -2365,6 +2366,14 @@ function drawDecision(ctx, state) {
 // ---- full game frame --------------------------------------------------------
 export function drawGame(ctx, state) {
   if (state.surface) { drawSurface(ctx, state); return; }
+  if (state.flightView && !state.decision && !state.card && !state.showAtlas) {
+    drawFlightView(ctx, state);
+    if (state.flash > 0) {
+      ctx.fillStyle = `rgba(245, 198, 29, ${state.flash * 0.25})`;
+      ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    }
+    return;
+  }
   drawNebula(ctx, state);
   drawChart(ctx, state);
   drawLeftPanel(ctx, state);

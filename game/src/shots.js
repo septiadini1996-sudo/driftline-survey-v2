@@ -625,36 +625,49 @@ export function stageShot(state, name) {
     state.flash = 0;
     return;
   }
-  // Default: the cover — mid-survey, mid-drift, garden selected. The sector is
-  // nearly surveyed: only DEPOT NINE still hides behind its veil.
+  // Default: the cover — the FLIGHT VIEW, mid-jump under the ringed giant.
+  // The survey behind the flight is real play: the sector nearly scanned
+  // (only DEPOT NINE still veiled) and the autopilot's fifteen docks flown,
+  // so the science, discoveries and standing grade on the light glass are
+  // earned, not typed. The flight itself is the game's own jump sequence —
+  // the state tryJump builds — staged half-flown from TALOS toward
+  // MERIDIAN, the ringed giant hanging over the route. (The TALOS line
+  // keeps open sky around the ship; the WINTERDEEP line crossed PALE
+  // CINDER's wreck field and buried the hull in debris.)
   const depot = state.sector.sites.find((s) => s.type === 'cache');
   scanAllBut(state, depot.id);
   state.call = null;
   state.decision = null;
-  const garden = state.sector.sites.find((s) => s.type === 'garden');
-  const terran = state.sector.sites.find((s) => s.type === 'terran');
-  if (!inScanRange(state, terran)) jumpTo(state, terran);
-  scanSite(state, terran);
-  if (!inDockRange(state.ship, terran)) jumpTo(state, terran);
-  dockAt(state, terran);
-  // Staging top-up: in the doubled sector the garden leg is a 1,400px jump
-  // and the tank scanAllBut left behind does not always cover it.
-  state.fuel = state.fuelCap;
-  if (!inScanRange(state, garden)) jumpTo(state, garden);
-  scanSite(state, garden);
-  if (!inDockRange(state.ship, garden)) jumpTo(state, garden);
-  dockAt(state, garden);
-  selectSite(state, garden.id);
-  state.decision = null; // a staging jump may have taken a call; the cover stays clean
-  state.call = null;
-  // Real drift: burn toward the next site so the trail and plume are genuine.
-  for (let i = 0; i < 45; i += 1) {
-    stepShip(state, { up: false, down: false, left: false, right: true }, 1 / 30);
+  for (let step = 0; step < 90 && discoveryCount(state) < 15; step += 1) {
+    state.fuel = state.fuelCap; // staging top-up, as in the other frames
+    if (!surveyStep(state)) break;
   }
-  state.fuel = 57;
-  state.day = 9;
-  state.sector.windDay = 3;
+  state.call = null;
+  state.decision = null;
+  state.card = null;
+  const talos = state.sector.sites.find((s) => s.name === 'TALOS');
+  const meridian = state.sector.sites.find((s) => s.name === 'MERIDIAN');
+  state.fuel = state.fuelCap;
+  jumpTo(state, talos); // staging travel to the launch world, far east
+  state.call = null; // a call taken on that jump would cover the flight
+  state.decision = null;
+  selectSite(state, meridian.id);
+  const toX = meridian.x - meridian.radius - 30;
+  const toY = meridian.y;
+  const dist = Math.hypot(toX - state.ship.x, toY - state.ship.y);
+  const dur = Math.min(1.6, Math.max(0.7, dist / 420)); // the jump's own clamp
+  const t = dur * 0.52;
+  state.travel = { siteId: meridian.id, fromX: state.ship.x, fromY: state.ship.y, toX, toY, t, dur };
+  state.ship.x = state.travel.fromX + (toX - state.travel.fromX) * (t / dur);
+  state.ship.y = state.travel.fromY + (toY - state.travel.fromY) * (t / dur);
+  state.ship.angle = Math.atan2(toY - state.travel.fromY, toX - state.travel.fromX);
+  state.plume = 1;
+  state.flightView = true;
+  state.fuel = 78;
+  state.day = 16;
+  state.sector.windDay = 5;
+  stormRefresh(state); // the staged day is the storm's day too
   state.card = null;
   state.flash = 0;
-  state.shotRing = { x: garden.x, y: garden.y, r: garden.radius };
+  state.shotRing = { x: meridian.x, y: meridian.y, r: meridian.radius };
 }
