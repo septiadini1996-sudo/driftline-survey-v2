@@ -72,10 +72,65 @@ export function loadSprites() {
     for (const key of Object.keys(SPRITE_FILES)) {
       if (!images[key] && key.includes('-v')) images[key] = images[key.split('-v')[0]] || null;
     }
+    // The sector tripled to 144 worlds (the R3 sprint): each family's roll
+    // runs to twenty-odd named sites, but only seven faces per family were
+    // ever painted as files. The rest are minted here, at load, from the
+    // family's own painted portraits — photometric variants (hue turn, a
+    // breath of brightness), the same method the R3 package used to make
+    // v1–v7 from the first portraits, so every named world flies a face of
+    // its own family and no two sites share one exactly. Deterministic in
+    // the variant number: a world's face is the same on every load.
+    for (const type of ['terran', 'ember', 'ice', 'garden', 'relic', 'wreck', 'cache']) {
+      for (let n = 8; n <= 21; n += 1) {
+        const key = `${type}-v${n}`;
+        if (images[key]) continue;
+        const base = images[`${type}-v${((n - 1) % 7) + 1}`] || images[type];
+        if (!base) continue;
+        try {
+          const cv = document.createElement('canvas');
+          cv.width = 256; cv.height = 256;
+          const cx = cv.getContext('2d');
+          const deg = ((n * 47) % 72) - 36;
+          cx.filter = `hue-rotate(${deg}deg) saturate(${n % 3 === 0 ? 1.12 : 0.94}) brightness(${n % 4 === 0 ? 1.07 : 1})`;
+          const sc = Math.min(256 / base.width, 256 / base.height);
+          const dw = base.width * sc; const dh = base.height * sc;
+          cx.drawImage(base, (256 - dw) / 2, (256 - dh) / 2, dw, dh);
+          images[key] = cv;
+        } catch { images[key] = base; }
+      }
+    }
     const loaded = results.filter(Boolean).length;
     return { loaded, total: jobs.length, missing: Object.keys(SPRITE_FILES).filter((k, i) => !results[i]) };
   });
   return readyPromise;
+}
+
+// The painted surface a landing flies, under one of its four lightings
+// (SURFACE.variants): variant 0 is the painting itself; the others are
+// hue-turned copies minted on first landing and cached — a site always
+// lands under the same lighting, and only lightings actually flown are
+// ever built. Returns an image or canvas, or null before sprites load.
+const backdropCache = {};
+// Kept inside each painting's own colour family: a full turn would push
+// the ember painting's oranges into green, and a surface must still read
+// as its planet — the lightings differ in warmth and hour, not in world.
+const BACKDROP_TURNS = [0, -14, 12, 26];
+export function surfaceBackdrop(type, variant) {
+  const base = images[`land-${type}`] || images.land || null;
+  if (!base) return null;
+  const v = ((variant % BACKDROP_TURNS.length) + BACKDROP_TURNS.length) % BACKDROP_TURNS.length;
+  if (v === 0) return base;
+  const key = `land-${type}-v${v}`;
+  if (backdropCache[key]) return backdropCache[key];
+  try {
+    const cv = document.createElement('canvas');
+    cv.width = base.width; cv.height = base.height;
+    const cx = cv.getContext('2d');
+    cx.filter = `hue-rotate(${BACKDROP_TURNS[v]}deg) saturate(${v === 2 ? 0.92 : 1.08})`;
+    cx.drawImage(base, 0, 0);
+    backdropCache[key] = cv;
+    return cv;
+  } catch { return base; }
 }
 
 /** The sprite key a site flies everywhere (chart, panels, cards). */

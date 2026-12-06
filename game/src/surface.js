@@ -7,6 +7,7 @@
 import { SURFACE } from './config.js';
 import { makeRng } from './random.js';
 import { hazardActive } from './hazards.js';
+import { bankMaterial } from './materials.js';
 
 // What the ground holds, per world type: names and science for the rover's finds.
 // Twelve forms per family (the R3 scale package — the Atlas grew to 96
@@ -143,6 +144,72 @@ export const SURFACE_THEMES = {
   cradle: { top: 'rgba(150, 110, 70, 0.88)', mid: '#7A5A30', bottom: '#33240F', rim: 'rgba(255, 240, 200, 0.9)', icon: '#FFE9A8', accent: '#FFFFFF' },
 };
 
+// GROUND HAZARDS (the R3 sprint): every drive crosses seeded fields of
+// spires, shards or vents — named per world family below. In a field the
+// rover burns SURFACE.hazardBurn times the drive rate and the ground drags
+// at its wheels; the field is drawn on the ground and named on the strip,
+// so the price is always visible before it is paid. Not to be confused
+// with the orbit hazards of hazards.js: those bill the flight, these bill
+// the drive.
+export const GROUND_HAZARDS = {
+  terran: 'GLASS REEF SPIKES',
+  ember: 'VENT SPIRES',
+  ice: 'RIME SPIKES',
+  garden: 'THORN BEDS',
+  relic: 'ARC SPIRES',
+  wreck: 'HULL SHARDS',
+  cache: 'CELL VENTS',
+  cradle: 'GATE SPIRES',
+};
+
+// The four lightings of a surface (SURFACE.variants): hue turns of the
+// world's own theme, so a site's ground and sky read as the same planet
+// under a different sun-side — variant 0 is the theme exactly as painted.
+// The turns stay inside the family's colour range (see BACKDROP_TURNS in
+// sprites.js): an ember ground stays ember under all four lightings.
+const VARIANT_TURNS = [0, -12, 14, 26];
+
+function shiftColor(color, deg) {
+  if (!deg) return color;
+  let r; let g; let b; let a = null;
+  if (color.startsWith('#')) {
+    r = parseInt(color.slice(1, 3), 16); g = parseInt(color.slice(3, 5), 16); b = parseInt(color.slice(5, 7), 16);
+  } else {
+    const m = color.match(/[\d.]+/g).map(Number);
+    [r, g, b] = m; a = m.length > 3 ? m[3] : null;
+  }
+  const mx = Math.max(r, g, b); const mn = Math.min(r, g, b); const l = (mx + mn) / 2 / 255;
+  let h = 0; const d = mx - mn;
+  if (d) {
+    if (mx === r) h = ((g - b) / d) % 6;
+    else if (mx === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60; if (h < 0) h += 360;
+  }
+  const s = d ? (l > 0.5 ? d / (510 - mx - mn) : d / (mx + mn)) : 0;
+  h = (h + deg + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const mm = l - c / 2;
+  let rr = 0; let gg = 0; let bb = 0;
+  if (h < 60) { rr = c; gg = x; } else if (h < 120) { rr = x; gg = c; }
+  else if (h < 180) { gg = c; bb = x; } else if (h < 240) { gg = x; bb = c; }
+  else if (h < 300) { rr = x; bb = c; } else { rr = c; bb = x; }
+  const R = Math.round((rr + mm) * 255); const G = Math.round((gg + mm) * 255); const B = Math.round((bb + mm) * 255);
+  return a === null ? `rgb(${R}, ${G}, ${B})` : `rgba(${R}, ${G}, ${B}, ${a})`;
+}
+
+/** A world family's surface theme under one of its four lightings. */
+export function surfaceThemeFor(type, variant) {
+  const base = SURFACE_THEMES[type] || SURFACE_THEMES.terran;
+  const deg = VARIANT_TURNS[((variant % SURFACE.variants) + SURFACE.variants) % SURFACE.variants] || 0;
+  if (!deg) return base;
+  return {
+    top: shiftColor(base.top, deg), mid: shiftColor(base.mid, deg), bottom: shiftColor(base.bottom, deg),
+    rim: shiftColor(base.rim, deg), icon: shiftColor(base.icon, deg), accent: shiftColor(base.accent, deg),
+  };
+}
+
 /** Ground height (px above the surface floor) at world x — seeded, smooth. */
 export function groundH(surf, x) {
   return 26 + Math.sin(x * 0.004 + surf.seedPhase) * 16 + Math.sin(x * 0.013 + surf.seedPhase * 2) * 7;
@@ -169,6 +236,15 @@ export function makeSurface(state, site) {
   // A HUSK FIELD over this world (hazards.js) halves what the ground pays
   // until the crew owns the HOLD. Read here, once, at the drop.
   const hz = hazardActive(state, site);
+  // GROUND HAZARDS: two seeded fields on the drive, clear of the lander —
+  // the same fields on every visit to this world (the seed is the site's).
+  const hazardName = GROUND_HAZARDS[site.type] || GROUND_HAZARDS.terran;
+  const hazards = [];
+  for (let k = 0; k < 2; k += 1) {
+    const hx = 560 + k * 620 + rng.range(-90, 90);
+    const hw = rng.range(90, 150);
+    hazards.push({ x0: hx, x1: hx + hw, name: hazardName });
+  }
   return {
     siteId: site.id,
     siteName: site.name,
@@ -176,6 +252,11 @@ export function makeSurface(state, site) {
     spriteKey: site.spriteKey || site.type,
     veiled,
     husked: !!(hz && hz.id === 'husk'),
+    // This world's own lighting of its family's surface (SURFACE.variants):
+    // fixed per site, so the ground the title counts is the ground flown.
+    variant: ((site.id % SURFACE.variants) + SURFACE.variants) % SURFACE.variants,
+    hazards,
+    inHazard: null,
     seedPhase: rng.range(0, Math.PI * 2),
     rover: { x: 130, vx: 0, dir: 1 },
     landerX: 130,
@@ -204,6 +285,10 @@ export function stepSurface(state, surf, input, dt) {
   if (input.right) { r.vx += ACCEL * dt; r.dir = 1; }
   if (!input.left && !input.right) r.vx *= Math.max(0, 1 - 6 * dt);
   r.vx = Math.max(-MAXV, Math.min(MAXV, r.vx));
+  // In a ground-hazard field the wheels drag: speed bleeds off every step.
+  const field = (surf.hazards || []).find((h) => r.x >= h.x0 && r.x <= h.x1) || null;
+  surf.inHazard = field ? field.name : null;
+  if (field) r.vx *= Math.max(0, 1 - 2.2 * dt);
   // The point of no return is a wall, not a surprise: the rover will not drive
   // past the last metre it can afford to come back from.
   const nextX = r.x + r.vx * dt;
@@ -214,7 +299,8 @@ export function stepSurface(state, surf, input, dt) {
   } else {
     surf.blocked = false;
     if (Math.abs(r.vx) > 4) {
-      state.fuel = Math.max(0, state.fuel - SURFACE.burnPerSec * dt);
+      // The drive's burn — tripled inside a ground-hazard field.
+      state.fuel = Math.max(0, state.fuel - SURFACE.burnPerSec * (field ? SURFACE.hazardBurn : 1) * dt);
       surf.driven = Math.max(surf.driven, r.x - surf.landerX);
     }
     r.x = Math.max(70, Math.min(SURFACE.worldW - 60, nextX));
@@ -236,13 +322,17 @@ export function collectAt(state, surf) {
       f.paid = pay;
       state.science += pay;
       state.artifacts = (state.artifacts || 0) + 1;
+      // The find is also salvage: one unit of its family's MATERIAL banks
+      // in the hold (materials.js — 64 kinds across the eight families).
+      const mat = bankMaterial(state, surf.siteType, f.i);
+      f.material = mat.name;
       // The Atlas takes note: this kind (family x form) has been MET.
       state.kindsMet = state.kindsMet || {};
       state.kindsMet[`${surf.siteType}:${f.i}`] = true;
       state.surfTaken = state.surfTaken || {};
       state.surfTaken[surf.siteId] = state.surfTaken[surf.siteId] || [];
       state.surfTaken[surf.siteId].push(f.i);
-      state.log.push(`DAY ${state.day} — Surface of ${surf.siteName}: ${f.name} (+${pay} SCIENCE)`);
+      state.log.push(`DAY ${state.day} — Surface of ${surf.siteName}: ${f.name} (+${pay} SCIENCE, +1 ${mat.name.toUpperCase()})`);
       return f;
     }
   }

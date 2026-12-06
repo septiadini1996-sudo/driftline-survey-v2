@@ -16,6 +16,8 @@ import { stormRefresh, sitesStanding } from './storm.js';
 import { makeSurface, stepSurface, collectAt, returnCost, atLander } from './surface.js';
 import { fileKind, kindsMet, kindsFiled, TOTAL_KINDS } from './atlas.js';
 import { hazardFor, hazardActive } from './hazards.js';
+import { TOTAL_ZONES } from './zones.js';
+import { materialsBanked, materialKinds, TOTAL_MATERIALS } from './materials.js';
 
 function nearestUnlanded(state) {
   const list = state.sector.sites.filter((s) => !s.landed && s.type !== 'cradle');
@@ -75,6 +77,45 @@ export function runSelfTest(state, kind) {
       state.surface = null;
       return `SELFTEST PASS surface science=${state.science} artifacts=${state.artifacts} fuel=${Math.floor(state.fuel)}`;
     }
+    if (kind === 'drive') {
+      // The drive, as a second game: down on CINDRA, the rover crosses a
+      // ground-hazard field and pays its triple burn, takes a find that
+      // banks a MATERIAL, and drives home on what is left.
+      const ember = state.sector.sites.find((s) => s.type === 'ember');
+      scanSite(state, ember);
+      if (!inDockRange(state.ship, ember)) jumpTo(state, ember);
+      dockAt(state, ember);
+      if (state.fuel < SURFACE.landCost + 4) return 'SELFTEST FAIL drive: no fuel to land';
+      state.fuel -= SURFACE.landCost;
+      const surf = makeSurface(state, ember);
+      state.surface = surf;
+      state.surfVisits[ember.id] = true;
+      if (!surf.hazards || surf.hazards.length !== 2) return `SELFTEST FAIL drive: ${surf.hazards ? surf.hazards.length : 0} ground-hazard fields, expected 2`;
+      if (surf.variant !== ((ember.id % SURFACE.variants) + SURFACE.variants) % SURFACE.variants) return 'SELFTEST FAIL drive: surface variant is not the site\u2019s own';
+      // Burn inside a field vs burn on clean ground, same steps from rest.
+      const patch = surf.hazards[0];
+      surf.rover.x = patch.x0 + 10; surf.rover.vx = 0;
+      const f0 = state.fuel;
+      for (let i = 0; i < 20; i += 1) stepSurface(state, surf, { right: true }, 1 / 30);
+      const burnIn = f0 - state.fuel;
+      if (!surf.inHazard && surf.rover.x < patch.x0) return 'SELFTEST FAIL drive: rover never entered the field';
+      surf.rover.x = 200; surf.rover.vx = 0;
+      const f1 = state.fuel;
+      for (let i = 0; i < 20; i += 1) stepSurface(state, surf, { right: true }, 1 / 30);
+      const burnOut = f1 - state.fuel;
+      if (!(burnIn > burnOut * 1.8)) return `SELFTEST FAIL drive: field burn ${burnIn.toFixed(2)} not > clean burn ${burnOut.toFixed(2)} x1.8`;
+      // Out to a find: it banks science AND a material.
+      surf.rover.x = surf.landerX; surf.rover.vx = 0;
+      let got = null;
+      for (let i = 0; i < 900 && !got; i += 1) { stepSurface(state, surf, { right: true }, 1 / 30); got = collectAt(state, surf); }
+      if (!got) return 'SELFTEST FAIL drive: no find collected driving east';
+      if (!got.material) return 'SELFTEST FAIL drive: find banked no material';
+      if (materialsBanked(state) < 1 || materialKinds(state) < 1) return 'SELFTEST FAIL drive: hold holds no material';
+      for (let i = 0; i < 900 && !atLander(surf); i += 1) stepSurface(state, surf, { left: true }, 1 / 30);
+      if (!atLander(surf)) return 'SELFTEST FAIL drive: rover never got home';
+      state.surface = null;
+      return `SELFTEST PASS drive hazards=2 variant=${surf.variant} burnIn=${burnIn.toFixed(2)} burnOut=${burnOut.toFixed(2)} material=${got.material} banked=${materialsBanked(state)}`;
+    }
     if (kind === 'storm') {
       // By day 20 the front must have eaten at least one site, and the count
       // of standing sites must agree with the flags.
@@ -86,13 +127,13 @@ export function runSelfTest(state, kind) {
       return `SELFTEST PASS storm taken=${taken.map((s) => s.name).join('|')} standing=${standing}`;
     }
     if (kind === 'atlas') {
-      // The rings band 12/12/12/12 (the far eleven share Ring 4 with the
+      // The rings band 36/36/36/36 (the far 35 share Ring 4 with the
       // Cradle) with multipliers 1/2/4/8; a dock pays value x ring; a
       // surface find is priced base x VEILED x ring and fills its Atlas
       // cell; filing files it.
       const sector = state.sector;
       const counts = [1, 2, 3, 4].map((n) => sector.sites.filter((s) => s.ring === n).length);
-      if (counts.join(',') !== '12,12,12,12') return `SELFTEST FAIL atlas: ring counts ${counts.join('/')}`;
+      if (counts.join(',') !== '36,36,36,36') return `SELFTEST FAIL atlas: ring counts ${counts.join('/')}`;
       const cradle = sector.sites.find((s) => s.type === 'cradle');
       if (cradle.ring !== 4 || cradle.mult !== 8) return 'SELFTEST FAIL atlas: cradle is not Ring 4 x8';
       const mults = [1, 2, 3, 4].map((n) => sector.sites.find((s) => s.ring === n).mult);
@@ -116,15 +157,20 @@ export function runSelfTest(state, kind) {
       if (!Number.isInteger(base) || base < 15 || base > 45) return `SELFTEST FAIL atlas: find science ${got.science} is not base x${stack}`;
       fileKind(state, `${ember.type}:${got.i}`);
       if (kindsFiled(state) !== 1) return 'SELFTEST FAIL atlas: kind not FILED';
-      return `SELFTEST PASS atlas rings=12/12/12/12 mults=1/2/4/8 dock=${expect} kinds=${kindsMet(state)} filed=${kindsFiled(state)}`;
+      return `SELFTEST PASS atlas rings=36/36/36/36 mults=1/2/4/8 dock=${expect} kinds=${kindsMet(state)} filed=${kindsFiled(state)}`;
     }
     if (kind === 'systems') {
-      // The full package, end to end: 48 sites, the Atlas at 96 kinds,
-      // the captain's prices, a hazard and its counter, the worked site's
-      // lade, and a distress call answered and declined.
+      // The full package, end to end: 144 sites in 10 zones, the Atlas at
+      // 96 kinds, 64 material kinds, the captain's prices, a hazard and
+      // its counter, the worked site's lade, and a distress call answered
+      // and declined.
       const sector = state.sector;
-      if (sector.sites.length !== 48) return `SELFTEST FAIL systems: ${sector.sites.length} sites, expected 48`;
+      if (sector.sites.length !== 144) return `SELFTEST FAIL systems: ${sector.sites.length} sites, expected 144`;
       if (TOTAL_KINDS !== 96) return `SELFTEST FAIL systems: atlas holds ${TOTAL_KINDS} kinds, expected 96`;
+      if (TOTAL_MATERIALS !== 64) return `SELFTEST FAIL systems: materials hold ${TOTAL_MATERIALS} kinds, expected 64`;
+      if (TOTAL_ZONES !== 10) return `SELFTEST FAIL systems: ${TOTAL_ZONES} zones, expected 10`;
+      const zoneSet = new Set(sector.sites.map((s) => s.zone && s.zone.n));
+      if (zoneSet.size !== 10) return `SELFTEST FAIL systems: sites span ${zoneSet.size} zones, expected 10`;
       const home = sector.sites[0];
       // Captain Ada reads the scanner cheap; no captain, full price.
       state.captain = 'ada';
@@ -176,7 +222,7 @@ export function runSelfTest(state, kind) {
       const caller = sector.sites.find((s) => s.id === call2.siteId);
       chooseDecision(state, 2);
       if (!caller.doomed) return 'SELFTEST FAIL systems: decline did not doom the site';
-      return `SELFTEST PASS systems sites=48 kinds=96 hazard=${hz.id}@${hzSite.name} lade=+${gained} call=${call.kind}/${call.cost} doomed=${caller.name}`;
+      return `SELFTEST PASS systems sites=144 kinds=96 materials=64 zones=10 hazard=${hz.id}@${hzSite.name} lade=+${gained} call=${call.kind}/${call.cost} doomed=${caller.name}`;
     }
     if (kind === 'adrift') {
       // Burn the tank on jumps between the western sites, so the ship ends
@@ -340,6 +386,35 @@ export function stageShot(state, name) {
     state.day = 9;
     return;
   }
+  if (name === 'drive') {
+    // Dossier frame: the second game, mid-drive — down on CINDRA (the ember
+    // world the R2 dossier landed on), the rover far out on the painted
+    // ground with finds already in the casket, a spire field behind it and
+    // the return cost on the strip. The sector behind the landing is nearly
+    // surveyed, as in the surface staging.
+    const ember = state.sector.sites.find((s) => s.type === 'ember');
+    scanAllBut(state, ember.id);
+    state.call = null;
+    state.decision = null;
+    if (!inScanRange(state, ember)) jumpTo(state, ember);
+    scanSite(state, ember);
+    if (!inDockRange(state.ship, ember)) jumpTo(state, ember);
+    dockAt(state, ember);
+    state.fuel = 64;
+    state.surface = makeSurface(state, ember);
+    state.surfVisits[ember.id] = true;
+    for (let i = 0; i < 1200 && state.surface.rover.x < 1620; i += 1) {
+      stepSurface(state, state.surface, { right: true }, 1 / 30);
+      collectAt(state, state.surface);
+    }
+    state.card = null;
+    state.decision = null;
+    state.call = null;
+    state.flash = 0;
+    state.fuel = 59;
+    state.day = 9;
+    return;
+  }
   if (name === 'surface') {
     // Verification staging (not a dossier frame): down on the home world,
     // rover out on the painted ground, one find already in the casket.
@@ -424,6 +499,40 @@ export function stageShot(state, name) {
     state.day = 9;
     return;
   }
+  if (name === 'grade') {
+    // Dossier frame: the survey actually flown home — the win route played
+    // by the game's own actions (the selftest's autopilot), with two of
+    // its landed worlds also driven on the ground, so the grade the frame
+    // shows is the grade that play earned: score, kinds and materials all
+    // computed by the game, nothing typed in.
+    for (let step = 0; step < 400 && !state.atCradle; step += 1) {
+      if (!surveyStep(state)) break;
+    }
+    const driven = state.sector.sites
+      .filter((s) => s.landed && s.type !== 'cradle')
+      .sort((a, b) => (b.mult || 1) - (a.mult || 1))
+      .slice(0, 2);
+    for (const site of driven) {
+      state.fuel = 80;
+      const surf = makeSurface(state, site);
+      state.surface = surf;
+      state.surfVisits[site.id] = true;
+      for (let i = 0; i < 260 && surf.finds.filter((f) => f.taken).length < 2; i += 1) {
+        stepSurface(state, surf, { right: true }, 1 / 30);
+        collectAt(state, surf);
+      }
+      state.surface = null;
+      const first = surf.finds.find((f) => f.taken);
+      if (first) fileKind(state, `${site.type}:${first.i}`);
+    }
+    state.card = null;
+    state.decision = null;
+    state.call = null;
+    state.flash = 0;
+    state.over = { kind: 'win', score: finalScore(state) };
+    state.screen = 'end';
+    return;
+  }
   if (name === 'end' || name === 'endatlas') {
     // Verification staging: a finished survey — three landings, then the end.
     // 'endatlas' first walks the home world's surface, so the end screen's
@@ -438,17 +547,24 @@ export function stageShot(state, name) {
       if (state.decision) chooseDecision(state, 2);
     }
     if (name === 'endatlas') {
+      // Two surfaces driven — the home world and the garden — so the grade
+      // frame's ledger carries kinds met, materials banked and surfaces
+      // driven, not just the dock count.
       const home = state.sector.sites[0];
-      state.fuel = 80;
-      const surf = makeSurface(state, home);
-      state.surface = surf;
-      for (let i = 0; i < 260 && surf.finds.filter((f) => f.taken).length < 2; i += 1) {
-        stepSurface(state, surf, { right: true }, 1 / 30);
-        collectAt(state, surf);
+      const garden = state.sector.sites.find((s) => s.type === 'garden');
+      for (const site of [home, garden]) {
+        state.fuel = 80;
+        const surf = makeSurface(state, site);
+        state.surface = surf;
+        state.surfVisits[site.id] = true;
+        for (let i = 0; i < 260 && surf.finds.filter((f) => f.taken).length < 2; i += 1) {
+          stepSurface(state, surf, { right: true }, 1 / 30);
+          collectAt(state, surf);
+        }
+        state.surface = null;
+        const first = surf.finds.find((f) => f.taken);
+        if (first) fileKind(state, `${site.type}:${first.i}`);
       }
-      state.surface = null;
-      const first = surf.finds.find((f) => f.taken);
-      if (first) fileKind(state, `${home.type}:${first.i}`);
     }
     state.fuel = 23;
     state.day = 17;

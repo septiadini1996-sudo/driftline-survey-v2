@@ -18,9 +18,10 @@ export const CHART = { x: 8, y: 96, w: 1264, h: 620 };
    and the storm live in world coordinates and the chart camera pans across
    it (see camera.js). CHART stays the on-screen rect. The R3 scale package
    grew the world to 3024 x 1328 to hold 48 worlds at the same painted
-   size — the frame stays as dense as it ever was; there is simply more
-   sector beyond the rim. */
-export const WORLD = { x: 0, y: 0, w: 3024, h: 1328 };
+   size; the R3 sprint grew it again, to 4400 x 2600, to hold 144 — the
+   frame stays as dense as it ever was; there is simply more sector
+   beyond the rim. */
+export const WORLD = { x: 0, y: 0, w: 4400, h: 2600 };
 export const LEFT = { x: 8, y: 96, w: 190, h: 620 };
 export const RIGHT = { x: 1082, y: 96, w: 190, h: 620 };
 export const SHOP = { x: 0, y: 716, w: 1280, h: 84 };
@@ -58,7 +59,7 @@ export const ECON = {
   maxSpeed: 260,
   scanCost: 2,
   scanRange: 210, // base scanner reach in px
-  jumpDiv: 50, // fuel per px of jump distance (crossing prices scale with the world)
+  jumpDiv: 72, // fuel per px of jump distance (crossing prices scale with the world — the R3 sprint's world is 1.45x wider, so the divisor grew with it)
   dayLimit: 40,
   targetDiscoveries: 19,
   dockRadius: 46,
@@ -95,8 +96,8 @@ export const SHIP_DRAW = 143;
 // time. The front is a pure function of the day and the sector seed, so every
 // check (jump, scan, dock) reads the same front the frame draws.
 export const STORM = {
-  startOffset: -720, // front x (world-relative) before day 1 — scaled with the grown world
-  perDay: 79, // px of world the front eats per day (the same share of the sector per day as before)
+  startOffset: -1050, // front x (world-relative) before day 1 — scaled with the grown world
+  perDay: 115, // px of world the front eats per day (the same share of the sector per day as before)
   wobbleAmp: 20, // the front is a wavy wall, not a ruler line
   warnPx: 190, // front this close to the ship = the storm is at your heels
 };
@@ -110,6 +111,16 @@ export const SURFACE = {
   returnDiv: 110, // return cost = ceil(distance out / returnDiv) fuel
   veiledBonus: 2, // surface finds pay x2 at a site landed on unscanned (VEILED)
   findsPerSite: 4,
+  // Every world type flies FOUR painted lightings of its surface (the R3
+  // sprint): 8 paintings x 4 lightings = 32 distinct surfaces, and a site
+  // always lands under its own — variant = site id mod 4, in sprites.js
+  // and surface.js alike, so a world looks the same on every visit.
+  variants: 4,
+  // GROUND HAZARDS (the R3 sprint): seeded spire fields on the drive. In a
+  // field the rover burns hazardBurn x the drive rate and the ground drags
+  // — the field is marked on the ground and named on the strip, never a
+  // surprise bill.
+  hazardBurn: 3,
 };
 
 // HERO SCALE (Cio, 5 Dec): the painted worlds are the frame — big bodies that
@@ -129,9 +140,9 @@ export const SITE_TYPES = {
 };
 
 // THE RINGS (Cio, 5 Dec, from the CINDER ATLAS frame): the sector is four
-// concentric pay bands around the Kestrel's starting point. Ring 1: the 12
-// nearest sites pay x1; Ring 2: the next 12 pay x2; Ring 3: the next 12
-// pay x4; Ring 4: the far 11 and THE CRADLE pay x8. The multiplier rides on the
+// concentric pay bands around the Kestrel's starting point. Ring 1: the 36
+// nearest sites pay x1; Ring 2: the next 36 pay x2; Ring 3: the next 36
+// pay x4; Ring 4: the far 35 and THE CRADLE pay x8. The multiplier rides on the
 // science a scanned site pays at dock AND on every surface find (stacking
 // with the VEILED x2) AND on what a worked site seeps each day.
 export const RING_MULT = [1, 2, 4, 8];

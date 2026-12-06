@@ -61,6 +61,10 @@ export function newState(seed = DEFAULT_SEED) {
     captain: null,
     ladePaid: {},
     ladePerDay: 0,
+    // MATERIALS banked from surface finds (materials.js) and the surfaces
+    // actually driven — both read by the end screen's ledger.
+    materials: {},
+    surfVisits: {},
     lastCallDay: -99,
     call: null,
     touchDrive: 0,
@@ -205,6 +209,7 @@ export function saveGame(state) {
       doomed: state.sector.sites.map((s) => !!s.doomed),
       captain: state.captain, ladePaid: state.ladePaid, lastCallDay: state.lastCallDay,
       surfTaken: state.surfTaken, artifacts: state.artifacts,
+      materials: state.materials, surfVisits: state.surfVisits,
       kindsMet: state.kindsMet, kindsFiled: state.kindsFiled,
       wind: state.sector.wind, windDay: state.sector.windDay,
     }));
@@ -234,6 +239,8 @@ export function loadGame() {
     state.lastCallDay = d.lastCallDay ?? -99;
     state.surfTaken = d.surfTaken || {};
     state.artifacts = d.artifacts || 0;
+    state.materials = d.materials || {};
+    state.surfVisits = d.surfVisits || {};
     state.kindsMet = d.kindsMet || {};
     state.kindsFiled = d.kindsFiled || {};
     state.sector.wind = d.wind;
@@ -352,6 +359,7 @@ function tryLand() {
   }
   state.fuel -= cost;
   state.surface = makeSurface(state, site);
+  state.surfVisits[site.id] = true;
   state.message = `DOWN AT ${site.name}. THE ROVER IS OUT — DRIVE WITH A / D OR THE PADS.`;
   beep(state, 330, 0.14, 'triangle');
   saveGame(state);
@@ -481,7 +489,7 @@ function frame(now) {
             name: got.name,
             text: `Recovered on the surface of ${state.surface.siteName}. No orbit scan ever saw it.`,
             site: state.surface.siteName, day: state.day, rarity: got.rarity,
-            effect: `+${paid} SCIENCE`, science: paid, sprite: state.surface.spriteKey || state.surface.siteType,
+            effect: got.material ? `+${paid} SCIENCE · +1 ${got.material.toUpperCase()}` : `+${paid} SCIENCE`, science: paid, sprite: state.surface.spriteKey || state.surface.siteType,
             // The card names its Atlas cell: family and form (the matrix).
             kind: `${state.surface.siteType}:${got.i}`,
             kindLabel: `${FAMILY_LABEL[state.surface.siteType] || state.surface.siteType} · FORM ${FORM_SHORT[got.i] || got.i + 1}`,

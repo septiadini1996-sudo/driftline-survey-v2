@@ -9,6 +9,8 @@ import { frontXAt } from './storm.js';
 import { reg, drawAtlasPanel, bannerPlate, bannerPlatePath } from './render.js';
 import { kindsMet, kindsFiled, FAMILIES, FAMILY_CODE, kindKey, TOTAL_KINDS } from './atlas.js';
 import { SURFACE_THEMES } from './surface.js';
+import { zonesCharted, TOTAL_ZONES } from './zones.js';
+import { materialsBanked, materialKinds, TOTAL_MATERIALS } from './materials.js';
 
 const RECORDS_KEY = 'driftline-records-v2';
 
@@ -228,10 +230,14 @@ function drawHowTo(ctx, state) {
     ['UPGRADES', 'Spend SCIENCE in the shop. Find a RELIC STATION to unlock it.'],
     ['LAND', 'Dock, then LAND (6 FUEL) to drive the rover. Surface finds pay more —'],
     ['', 'but every metre out is owed back. The RETURN COST is always on screen.'],
-    ['RINGS', 'The 48 sites sit in 4 rings around your start. A site pays its'],
+    ['RINGS', 'The 144 sites sit in 4 rings around your start. A site pays its'],
     ['', 'science times its ring — x1, x2, x4, x8 — at dock and on finds.'],
+    ['ZONES', 'The sector is 10 named zones. A zone is charted when one of'],
+    ['', 'its sites is landed — the end screen counts the ten.'],
     ['ATLAS', 'Every surface find is a KIND: 8 families x 12 forms = 96 kinds.'],
     ['', 'Take a find to meet its kind; file its card to file the kind.'],
+    ['MATERIALS', 'Every find also banks a MATERIAL: 64 kinds in the sector.'],
+    ['', 'The hold counts units banked and kinds met, on the end screen.'],
     ['HAZARDS', 'Worlds carry a hazard of the day — GLARE, ASH, RIME, HUSK, grade I–III,'],
     ['', 'each answered by LENS, SAIL, TANK or HOLD. Unanswered, it bills you.'],
     ['WORKED', 'A site scanned and stripped of finds is WORKED: it seeps science'],
@@ -250,7 +256,7 @@ function drawHowTo(ctx, state) {
     ctx.font = SANS(13, false);
     ctx.fillStyle = PALETTE.pale;
     ctx.fillText(body, x + 150, cy);
-    cy += 23;
+    cy += 20;
   }
   ctx.font = SANS(12, false);
   ctx.fillStyle = PALETTE.road;
@@ -337,9 +343,9 @@ export function drawEnd(ctx, state) {
   const takenCount = state.sector.sites.filter((s) => s.swallowed).length;
   ctx.font = SANS(14);
   ctx.fillStyle = PALETTE.cream;
-  ctx.fillText(`SITES LANDED ${landedCount} · SITES LOST TO THE STORM ${takenCount}`, lx, cy);
+  ctx.fillText(`SITES LANDED ${landedCount} · STORM TOOK ${takenCount} · ZONES ${zonesCharted(state)}/${TOTAL_ZONES}`, lx, cy);
   cy += 23;
-  ctx.fillText(`ARTIFACTS RECOVERED ${state.artifacts || 0}`, lx, cy);
+  ctx.fillText(`ARTIFACTS ${state.artifacts || 0} · MATERIALS ${materialsBanked(state)} (${materialKinds(state)}/${TOTAL_MATERIALS} KINDS) · SURFACES ${Object.keys(state.surfVisits || {}).length}`, lx, cy);
   cy += 23;
   ctx.fillText(shipCondition(state), lx, cy);
   cy += 40;
