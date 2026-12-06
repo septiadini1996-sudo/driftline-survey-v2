@@ -792,6 +792,51 @@ function drawRings(ctx, state) {
   }
 }
 
+// ---- furniture occlusion -----------------------------------------------------
+// The chart's world layer is drawn first; the furniture — the sector banner,
+// the two rails, the discovery card while it is up — is laid over it after.
+// A site whose disc, rings or labels reach under that furniture used to leak
+// out sliced by it: a planet's cap above the banner with its name in the open
+// below, a label's tail past a rail (owner, 6 Dec: "masih ada tempelan").
+// The rule now: a site the furniture touches is not drawn at all — wholly
+// behind the panel, never a sticker sliced by it. The chart's own window
+// edge still clips the world, as any map window does; that is the view.
+function bannerRect() {
+  return { x: CHART.x + CHART.w / 2 - 174, y: CHART.y + 2, w: 348, h: 54 };
+}
+function cardRect() {
+  const w = 470, h = 158;
+  return { x: (VIEW.width - w) / 2 - 5, y: VIEW.height - SHOP.h - h - 28, w: w + 10, h: h + 20 };
+}
+function furnitureRects(state) {
+  const rects = [
+    bannerRect(),
+    { x: LEFT.x, y: LEFT.y, w: LEFT.w, h: LEFT.h },
+    { x: RIGHT.x, y: RIGHT.y, w: RIGHT.w, h: RIGHT.h },
+  ];
+  if (state.card) rects.push(cardRect());
+  return rects;
+}
+function rectsHit(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
+
+/** The screen bounds of everything a site draws: disc, rings, badges, labels. */
+function siteScreenBounds(ctx, state, site) {
+  const [sx, sy] = worldToScreen(state, site.x, site.y);
+  ctx.font = SANS(10);
+  let hw = Math.max(site.radius + 14, ctx.measureText(site.name).width / 2 + 5);
+  if (site.type === 'cradle') {
+    ctx.font = SANS(9);
+    hw = Math.max(hw, site.radius + 30, ctx.measureText('— THE GATE —').width / 2 + 5);
+  }
+  const top = sy - site.radius - 16;
+  const bottom = sy + site.radius + 33;
+  return { x: sx - hw, y: top, w: hw * 2, h: bottom - top };
+}
+function siteOccluded(ctx, state, site) {
+  const b = siteScreenBounds(ctx, state, site);
+  return furnitureRects(state).some((r) => rectsHit(b, r));
+}
+
 // The ring labels ride ON TOP of the painted worlds (drawn after the sites):
 // a price tag the planets cannot swallow, chipped in dark navy on the arc.
 function drawRingLabels(ctx, state) {
@@ -806,6 +851,9 @@ function drawRingLabels(ctx, state) {
       if (lx > CHART.x + 212 && lx < CHART.x + CHART.w - 212 && ly > CHART.y + 16 && ly < CHART.y + CHART.h - 8) {
         ctx.font = SANS(9);
         const twd = ctx.measureText(label).width + 12;
+        // The chip must sit clear of the furniture too — a price tag the
+        // banner or the card slices is the same sticker defect.
+        if (furnitureRects(state).some((r) => rectsHit({ x: lx - twd / 2, y: ly - 9, w: twd, h: 13 }, r))) continue;
         labelGlass(ctx, lx - twd / 2, ly - 9, twd, 13, 'rgba(245, 198, 29, 0.4)');
         text(ctx, label, lx, ly + 1, SANS(9), 'rgba(245, 198, 29, 0.9)', 'center');
         placed = true;
@@ -953,6 +1001,11 @@ function drawChart(ctx, state) {
 
   // Sites.
   for (const site of state.sector.sites) {
+    // Furniture occlusion (v4.3): a site the banner, a rail or the card
+    // touches is not drawn at all — wholly behind the furniture, never
+    // sliced by it. Its click target goes with it: no clicking through
+    // a panel at a world the panel covers.
+    if (siteOccluded(ctx, state, site)) continue;
     if (site.swallowed) {
       // The storm has it: a dark drowned silhouette under the weather.
       ctx.save();
@@ -1054,13 +1107,20 @@ function drawChart(ctx, state) {
     ctx.beginPath(); ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2); ctx.stroke();
   }
   // Staged frames keep one answered scan ring glowing on the selected site.
+  // The ring obeys the same furniture rule as its site: if the furniture
+  // covers where it would ride, it is not drawn.
   if (state.shotRing) {
-    const pulse = 8 + Math.sin(state.time * 2.5) * 4;
-    ctx.strokeStyle = 'rgba(18, 181, 229, 0.9)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(state.shotRing.x, state.shotRing.y, state.shotRing.r + 26 + pulse, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = 'rgba(217, 242, 251, 0.5)';
-    ctx.beginPath(); ctx.arc(state.shotRing.x, state.shotRing.y, state.shotRing.r + 14 + pulse, 0, Math.PI * 2); ctx.stroke();
+    const [rgx, rgy] = worldToScreen(state, state.shotRing.x, state.shotRing.y);
+    const rr = state.shotRing.r + 42;
+    const ringClear = !furnitureRects(state).some((r) => rectsHit({ x: rgx - rr, y: rgy - rr, w: rr * 2, h: rr * 2 }, r));
+    if (ringClear) {
+      const pulse = 8 + Math.sin(state.time * 2.5) * 4;
+      ctx.strokeStyle = 'rgba(18, 181, 229, 0.9)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(state.shotRing.x, state.shotRing.y, state.shotRing.r + 26 + pulse, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(217, 242, 251, 0.5)';
+      ctx.beginPath(); ctx.arc(state.shotRing.x, state.shotRing.y, state.shotRing.r + 14 + pulse, 0, Math.PI * 2); ctx.stroke();
+    }
   }
   // Discovery particles.
   for (const p of state.particles) {
@@ -1104,7 +1164,13 @@ function drawChart(ctx, state) {
 
   // The Kestrel, 30% larger (v-next), with its thrust plume and engine light.
   const ship = state.ship;
-  if (state.plume > 0) {
+  // The ship obeys the furniture rule too: docked at a world the banner
+  // covers, she waits behind it whole rather than leaking out sliced.
+  const [shipSx, shipSy] = worldToScreen(state, ship.x, ship.y);
+  const shipHalf = SHIP_DRAW / 2 + 6;
+  const shipOccluded = furnitureRects(state).some((r) => rectsHit(
+    { x: shipSx - shipHalf, y: shipSy - shipHalf, w: shipHalf * 2, h: shipHalf * 2 }, r));
+  if (state.plume > 0 && !shipOccluded) {
     // Engine light: a warm halo at the stern whenever the drive burns.
     const glow = ctx.createRadialGradient(ship.x, ship.y, 4, ship.x, ship.y, 95);
     glow.addColorStop(0, `rgba(249, 122, 30, ${0.34 * state.plume})`);
@@ -1125,7 +1191,7 @@ function drawChart(ctx, state) {
     ctx.closePath(); ctx.fill();
     ctx.restore();
   }
-  drawSprite(ctx, 'kestrel', ship.x, ship.y, SHIP_DRAW, ship.angle);
+  if (!shipOccluded) drawSprite(ctx, 'kestrel', ship.x, ship.y, SHIP_DRAW, ship.angle);
 
   drawStorm(ctx, state);
 
@@ -1161,8 +1227,14 @@ function drawChart(ctx, state) {
     let cy = sy - s.radius - 58;
     if (cy < CHART.y + 4) cy = sy + s.radius + 8;
     const overlaps = () => placed.some((r) => cx < r.x + r.w && cx + cw > r.x && cy < r.y + r.h && cy + 50 > r.y);
-    if (overlaps()) cy = sy + s.radius + 8;
-    if (overlaps()) cy = Math.min(sy - s.radius - 58 + 56, CHART.y + CHART.h - 54);
+    // A callout is furniture too, and sits under the banner and the card:
+    // a card they slice is the same defect. Try the staggered spots in
+    // order; a callout with no clean spot is not drawn.
+    const blocked = () => overlaps()
+      || furnitureRects(state).some((r) => rectsHit({ x: cx, y: cy, w: cw, h: 50 }, r));
+    if (blocked()) cy = sy + s.radius + 8;
+    if (blocked()) cy = Math.min(sy - s.radius - 58 + 56, CHART.y + CHART.h - 54);
+    if (blocked()) continue;
     placed.push({ x: cx, y: cy, w: cw, h: 50 });
     labelGlass(ctx, cx, cy, cw, 50, PALETTE.gold);
     ctx.font = SANS(10);
@@ -1206,11 +1278,16 @@ function drawEdgeArrows(ctx, state) {
   const cyp = CHART.y + CHART.h / 2;
   for (const t of targets) {
     const [sx, sy] = worldToScreen(state, t.site.x, t.site.y);
-    if (sx > CHART.x + 8 && sx < CHART.x + CHART.w - 8 && sy > CHART.y + 8 && sy < CHART.y + CHART.h - 8) continue;
+    const inView = sx > CHART.x + 8 && sx < CHART.x + CHART.w - 8 && sy > CHART.y + 8 && sy < CHART.y + CHART.h - 8;
+    // A target the furniture covers is as lost as one off-screen: the
+    // arrow speaks for it (v4.3).
+    if (inView && !siteOccluded(ctx, state, t.site)) continue;
     const ang = Math.atan2(sy - cyp, sx - cxp);
     // The rim inside the floating rails: an arrow under the glass is lost.
+    // The top clamp clears the sector banner, which rides the chart's top
+    // centre — a chevron tucked under its plate would be sliced by it.
     const ex = Math.max(CHART.x + 216, Math.min(CHART.x + CHART.w - 216, sx));
-    const ey = Math.max(CHART.y + 42, Math.min(CHART.y + CHART.h - 42, sy));
+    const ey = Math.max(CHART.y + 64, Math.min(CHART.y + CHART.h - 42, sy));
     const pulse = 0.72 + 0.28 * Math.sin(state.time * 3.2);
     ctx.save();
     ctx.translate(ex, ey);
@@ -1432,7 +1509,7 @@ function drawRightPanel(ctx, state) {
     y += 66;
   }
   text(ctx, 'DISCOVERY LOG', px + 2, y + 12, SANS(12), PALETTE.gold);
-  y += 26;
+  y += 24;
   if (state.discoveries.length === 0) {
     text(ctx, 'Nothing logged yet.', px + 6, y + 14, SANS(10, false), PALETTE.road);
     text(ctx, 'Scan, land, and the', px + 6, y + 28, SANS(10, false), PALETTE.road);
@@ -1445,17 +1522,17 @@ function drawRightPanel(ctx, state) {
       while (ctx.measureText(dn).width > pw - 10 && dn.length > 4) dn = dn.slice(0, -4) + '…';
       text(ctx, dn, px + 6, y + 12, SANS(10), PALETTE.gold);
       text(ctx, `at ${d.site} · day ${d.day}`, px + 6, y + 24, SANS(9), PALETTE.road);
-      y += 27;
+      y += 25;
     }
   }
   y += 2;
   text(ctx, 'CREW & CARGO', px + 2, y + 12, SANS(12), PALETTE.gold);
-  y += 22;
+  y += 20;
   for (const c of CREW) {
     const isCaptain = state.captain === c.id;
     text(ctx, `${c.role} — ${c.name}${isCaptain ? ' ★' : ''}`, px + 6, y + 11, SANS(10), isCaptain ? PALETTE.gold : PALETTE.cream);
     text(ctx, isCaptain ? `CAPTAIN · ${c.bonusShort}` : c.status, px + 6, y + 22, SANS(8), isCaptain ? PALETTE.gold : PALETTE.green);
-    y += 25;
+    y += 24;
   }
   text(ctx, `CARGO: ${state.discoveries.length} discoveries`, px + 6, y + 11, SANS(9), PALETTE.road);
   text(ctx, `${state.artifacts || 0} artifacts · ${materialsBanked(state)} materials banked`, px + 6, y + 23, SANS(9), PALETTE.road);
