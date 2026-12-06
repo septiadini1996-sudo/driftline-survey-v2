@@ -794,7 +794,8 @@ function drawRings(ctx, state) {
 
 // ---- furniture occlusion -----------------------------------------------------
 // The chart's world layer is drawn first; the furniture — the sector banner,
-// the two rails, the discovery card while it is up — is laid over it after.
+// the two rails, the wind chip, the discovery card while it is up — is laid
+// over it after.
 // A site whose disc, rings or labels reach under that furniture used to leak
 // out sliced by it: a planet's cap above the banner with its name in the open
 // below, a label's tail past a rail (owner, 6 Dec: "masih ada tempelan").
@@ -808,9 +809,16 @@ function cardRect() {
   const w = 470, h = 158;
   return { x: (VIEW.width - w) / 2 - 5, y: VIEW.height - SHOP.h - h - 28, w: w + 10, h: h + 20 };
 }
+// The wind instrument's chip (v4.4): seated in the chart's bottom-left
+// corner, clear of the rail — furniture like the banner and the rails,
+// so worlds, callouts and price tags keep clear of it too.
+function windChipRect() {
+  return { x: CHART.x + 204, y: CHART.y + CHART.h - 56, w: 104, h: 46 };
+}
 function furnitureRects(state) {
   const rects = [
     bannerRect(),
+    windChipRect(),
     { x: LEFT.x, y: LEFT.y, w: LEFT.w, h: LEFT.h },
     { x: RIGHT.x, y: RIGHT.y, w: RIGHT.w, h: RIGHT.h },
   ];
@@ -864,7 +872,12 @@ function drawRingLabels(ctx, state) {
       const cradle = sector.sites.find((s) => s.type === 'cradle');
       if (cradle) {
         const [cx2, cy2] = worldToScreen(state, cradle.x, cradle.y - cradle.radius - 16);
-        text(ctx, label, cx2, cy2, SANS(9), 'rgba(245, 198, 29, 0.9)', 'center');
+        // The fallback wears the same glass as a placed tag (v4.4): a
+        // price is never bare text on the nebula.
+        ctx.font = SANS(9);
+        const twd = ctx.measureText(label).width + 12;
+        labelGlass(ctx, cx2 - twd / 2, cy2 - 9, twd, 13, 'rgba(245, 198, 29, 0.4)');
+        text(ctx, label, cx2, cy2 + 1, SANS(9), 'rgba(245, 198, 29, 0.9)', 'center');
       }
     }
   }
@@ -1197,17 +1210,21 @@ function drawChart(ctx, state) {
 
   ctx.restore(); // ---- back to screen space; the clip still holds ----
 
-  // Wind direction arrow inside the chart, at the corridor's west edge —
-  // clear of the floating rail that now overlays the chart's rim.
+  // The wind instrument (v4.4): the direction arrow and its name ride
+  // inside a glass chip seated in the chart's bottom-left corner — an
+  // instrument of the interface, not a bare sticker on the nebula. The
+  // arrow keeps the sector wind's own angle, word for word.
+  const wc = windChipRect();
+  labelGlass(ctx, wc.x, wc.y, wc.w, wc.h, PALETTE.gold);
+  text(ctx, 'WIND', wc.x + wc.w / 2, wc.y + 15, SANS(8), PALETTE.gold, 'center');
   const wa = state.sector.wind.angle;
   ctx.save();
-  ctx.translate(CHART.x + 228, CHART.y + CHART.h - 30);
+  ctx.translate(wc.x + wc.w / 2, wc.y + 31);
   ctx.rotate(wa);
   ctx.strokeStyle = 'rgba(245, 198, 29, 0.9)';
   ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(-18, 0); ctx.lineTo(16, 0); ctx.moveTo(8, -8); ctx.lineTo(17, 0); ctx.lineTo(8, 8); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-19, 0); ctx.lineTo(17, 0); ctx.moveTo(9, -8); ctx.lineTo(18, 0); ctx.lineTo(9, 8); ctx.stroke();
   ctx.restore();
-  text(ctx, 'WIND', CHART.x + 228, CHART.y + CHART.h - 44, SANS(9), PALETTE.gold, 'center');
 
   ctx.restore();
 
