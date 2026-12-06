@@ -6,7 +6,7 @@
 // file of its own; the shared instruments (text, buttons, HUD, banner,
 // find icons) are render.js's and are imported, not copied.
 import { VIEW, SURFACE, PALETTE } from './config.js';
-import { drawSprite, surfaceBackdrop } from './sprites.js';
+import { drawSprite, surfaceBackdrop, groundStrip } from './sprites.js';
 import { RARITY } from './discoveries.js';
 import { groundH, returnCost, atLander, FIND_ICONS, surfaceThemeFor } from './surface.js';
 import { kindsMet, TOTAL_KINDS } from './atlas.js';
@@ -89,14 +89,8 @@ export function drawSurface(ctx, state) {
   tg.addColorStop(1, theme.bottom);
   ctx.fillStyle = tg;
   ctx.fill();
-  ctx.strokeStyle = theme.rim;
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  for (let sx = -4; sx <= VIEW.width + 8; sx += 8) {
-    const yy = gy(camX + sx);
-    if (sx === -4) ctx.moveTo(sx, yy); else ctx.lineTo(sx, yy);
-  }
-  ctx.stroke();
+  // (The rim stroke is laid after the painted ground below, so the
+  // painting never covers the crest's lit edge.)
   // ONE SUN on the ground too (the v4 grade): the flat band is broken into
   // painted pools of light and shadow — warm lit pools seeded along the
   // ground, indigo shadow pools between them — and the whole band is graded
@@ -109,6 +103,41 @@ export function drawSurface(ctx, state) {
   ctx.lineTo(VIEW.width + 4, VIEW.height);
   ctx.closePath();
   ctx.clip();
+  // The painted ground (v4.2): the ember cross-section painting, turned to
+  // this world's family in sprites.js, mirror-tiled along the drive so the
+  // seam never shows, its sunlit crust riding just above the crest line —
+  // the ground is a painting now, in the backdrop's own hand, and the
+  // theme wash + light pools below seat it in this world's light.
+  const strip = groundStrip(surf.siteType, surf.variant || 0);
+  if (strip) {
+    const tileW = 768;
+    const tileH = 176;
+    const topY = floorY - 58;
+    const k0 = Math.floor(camX / tileW);
+    for (let k = k0; k * tileW - camX < VIEW.width; k += 1) {
+      const sx = k * tileW - camX;
+      if (k % 2 === 0) {
+        ctx.drawImage(strip, sx, topY, tileW, tileH);
+      } else {
+        ctx.save();
+        ctx.translate(sx + tileW, topY);
+        ctx.scale(-1, 1);
+        ctx.drawImage(strip, 0, 0, tileW, tileH);
+        ctx.restore();
+      }
+    }
+    // Seat wash: the world's own theme colours laid over the painting —
+    // a whisper on ember (its native family), stronger on turned worlds.
+    const washG = ctx.createLinearGradient(0, floorY - 56, 0, VIEW.height);
+    washG.addColorStop(0, theme.top);
+    washG.addColorStop(0.35, theme.mid);
+    washG.addColorStop(1, theme.bottom);
+    ctx.save();
+    ctx.globalAlpha = surf.siteType === 'ember' ? 0.20 : 0.30;
+    ctx.fillStyle = washG;
+    ctx.fillRect(0, floorY - 56, VIEW.width, VIEW.height - floorY + 56);
+    ctx.restore();
+  }
   for (let i = 0; i < 26; i += 1) {
     const wx = i * 97 + ((i * 53) % 41);
     const sx = wx - camX;
@@ -122,61 +151,20 @@ export function drawSurface(ctx, state) {
     ctx.fillStyle = pg;
     ctx.fillRect(sx - pr, py - pr, pr * 2, pr * 2);
   }
-  // Painted terrain (v4.1): the band is mottled like pigment — seeded
-  // dabs of warm light near the crest where the sun strikes, indigo
-  // shadow dabs settling in the depths, pebble specks with a lit top —
-  // so the ground reads as painted earth, not a gradient slab.
-  for (let i = 0; i < 150; i += 1) {
-    const wx = i * 53 + ((i * 37) % 43);
-    const sx = wx - camX;
-    if (sx < -60 || sx > VIEW.width + 60) continue;
-    const depth = hs(i * 3.17);
-    const py = gy(wx) + 5 + depth * depth * 82;
-    ctx.fillStyle = i % 4 === 0 ? 'rgba(255, 170, 84, 0.10)' : depth > 0.55 ? 'rgba(10, 6, 34, 0.16)' : 'rgba(200, 160, 110, 0.07)';
-    ctx.beginPath();
-    ctx.ellipse(sx, py, 8 + hs(i * 7.7) * 26, 2 + hs(i * 5.9) * 4.4, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // Strata and cracks (v4.1, second pass): long sediment streaks laid
-  // along the slope in the depths, and short jagged cracks in the world's
-  // own accent near the crest — the band's geology, painted in.
-  for (let i = 0; i < 26; i += 1) {
-    const wx = i * 173 + ((i * 91) % 83);
-    const sx = wx - camX;
-    if (sx < -90 || sx > VIEW.width + 90) continue;
-    const py = gy(wx) + 26 + hs(i * 6.1) * 58;
-    ctx.fillStyle = 'rgba(8, 5, 28, 0.12)';
-    ctx.beginPath();
-    ctx.ellipse(sx, py, 30 + hs(i * 8.3) * 44, 2 + hs(i * 4.9) * 1.8, (gy(wx + 20) - gy(wx - 20)) / 40, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.strokeStyle = theme.accent;
-  ctx.lineWidth = 1.2;
-  for (let i = 0; i < 10; i += 1) {
-    const wx = i * 389 + 120 + ((i * 67) % 101);
-    const sx = wx - camX;
-    if (sx < -40 || sx > VIEW.width + 40) continue;
-    const py = gy(wx) + 12 + hs(i * 5.5) * 22;
-    ctx.save();
-    ctx.globalAlpha = 0.16;
-    ctx.beginPath();
-    ctx.moveTo(sx - 16, py);
-    ctx.lineTo(sx - 6, py + 3 + hs(i) * 3);
-    ctx.lineTo(sx + 2, py + 1);
-    ctx.lineTo(sx + 9, py + 4 + hs(i * 2) * 3);
-    ctx.lineTo(sx + 17, py + 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-  for (let i = 0; i < 54; i += 1) {
-    const wx = i * 157 + 31 + ((i * 71) % 67);
-    const sx = wx - camX;
-    if (sx < -20 || sx > VIEW.width + 20) continue;
-    const py = gy(wx) + 7 + hs(i * 4.3) * 46;
-    ctx.fillStyle = 'rgba(6, 4, 22, 0.35)';
-    ctx.beginPath(); ctx.ellipse(sx, py, 2.6, 1.6, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255, 205, 140, 0.30)';
-    ctx.beginPath(); ctx.ellipse(sx - 0.8, py - 0.9, 1.3, 0.8, 0, 0, Math.PI * 2); ctx.fill();
+  // (v4.2: the v4.1 in-code mottling — dabs, strata streaks, accent
+  // cracks, pebble specks — retired here; the painted strip above now
+  // carries the ground's geology in the backdrop's own hand.)
+  // The depths settle (v4.2, second pass): the band darkens toward the
+  // frame's foot into the SPRINGTIDE indigo, so the painted ground sits
+  // in the same fall of light as the old band and the finds' names —
+  // lettered on the ground face — stay readable against it.
+  if (strip) {
+    const depthShade = ctx.createLinearGradient(0, floorY - 58, 0, VIEW.height);
+    depthShade.addColorStop(0, 'rgba(12, 5, 26, 0)');
+    depthShade.addColorStop(0.55, 'rgba(12, 5, 26, 0.14)');
+    depthShade.addColorStop(1, 'rgba(12, 5, 26, 0.36)');
+    ctx.fillStyle = depthShade;
+    ctx.fillRect(0, floorY - 58, VIEW.width, VIEW.height - floorY + 58);
   }
   const groundLight = ctx.createLinearGradient(0, 0, VIEW.width, 0);
   groundLight.addColorStop(0, 'rgba(255, 150, 50, 0.13)');
@@ -186,6 +174,15 @@ export function drawSurface(ctx, state) {
   ctx.fillStyle = groundLight;
   ctx.fillRect(0, floorY - 110, VIEW.width, VIEW.height - floorY + 110);
   ctx.restore();
+  // The crest's lit edge, laid over the painting (moved here in v4.2).
+  ctx.strokeStyle = theme.rim;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  for (let sx = -4; sx <= VIEW.width + 8; sx += 8) {
+    const yy = gy(camX + sx);
+    if (sx === -4) ctx.moveTo(sx, yy); else ctx.lineTo(sx, yy);
+  }
+  ctx.stroke();
   // The crest's broken light (v4.1): the sun strikes the ridge in short
   // painted strokes, seeded along the top — not one ruled line.
   ctx.strokeStyle = 'rgba(255, 214, 150, 0.33)';

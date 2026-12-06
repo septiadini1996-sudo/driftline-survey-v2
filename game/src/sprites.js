@@ -54,6 +54,10 @@ export const SPRITE_FILES = {
   'land-wreck': 'assets/land-wreck.jpg',
   'land-cache': 'assets/land-cache.jpg',
   'land-cradle': 'assets/land-cradle.jpg',
+  // The painted ground itself (v4.2): one ember cross-section in the
+  // backdrops' own hand — sunlit crust, basalt strata, ember cracks —
+  // hue-turned per world family below, as the backdrops are.
+  'ground-ember': 'assets/ground-ember.jpg',
 };
 
 const images = {};
@@ -129,6 +133,32 @@ export function surfaceBackdrop(type, variant) {
     cx.filter = `hue-rotate(${BACKDROP_TURNS[v]}deg) saturate(${v === 2 ? 0.92 : 1.08})`;
     cx.drawImage(base, 0, 0);
     backdropCache[key] = cv;
+    return cv;
+  } catch { return base; }
+}
+
+/** The painted ground strip for a world family, under one of its lightings:
+ * the ember painting hue-turned inside each family's own range (an ice
+ * world's ground cools to blue basalt, a garden's to mossed umber), plus
+ * the variant turn its backdrop takes, so ground and sky stay one planet.
+ * Minted on first drive and cached, like the backdrops. Null pre-load. */
+const GROUND_TURNS = { ember: 0, relic: 16, cradle: 24, wreck: -10, terran: 152, garden: 92, ice: 182, cache: 192 };
+const groundCache = {};
+export function groundStrip(type, variant) {
+  const base = images['ground-ember'] || null;
+  if (!base) return null;
+  const v = ((variant % BACKDROP_TURNS.length) + BACKDROP_TURNS.length) % BACKDROP_TURNS.length;
+  const deg = (GROUND_TURNS[type] || 0) + BACKDROP_TURNS[v];
+  if (!deg) return base;
+  const key = `ground-${type}-v${v}`;
+  if (groundCache[key]) return groundCache[key];
+  try {
+    const cv = document.createElement('canvas');
+    cv.width = base.width; cv.height = base.height;
+    const cx = cv.getContext('2d');
+    cx.filter = `hue-rotate(${deg}deg) saturate(${type === 'cache' ? 0.55 : type === 'ice' ? 0.82 : 1})`;
+    cx.drawImage(base, 0, 0);
+    groundCache[key] = cv;
     return cv;
   } catch { return base; }
 }

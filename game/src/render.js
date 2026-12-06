@@ -196,6 +196,61 @@ function chip(ctx, x, y, w, h, edge = PALETTE.glassSoft) {
   glass(ctx, x, y, w, h, edge, 8);
 }
 
+// A floating label's glass (v4.2): the chart's callout cards, ring tags
+// and edge labels used to be flat navy cut-outs pasted over the painting.
+// They wear the glass family's material now — the same deep-blue gradient,
+// the west sun's pool, the indigo shade, a whisper of the pigment grain
+// where the label is tall enough to carry it — and each sits on a soft
+// contact shadow, so it rests IN the scene instead of hovering over it.
+function labelGlass(ctx, x, y, w, h, edge) {
+  const cut = Math.max(2, Math.min(6, h / 2 - 1));
+  ctx.save();
+  ctx.shadowColor = 'rgba(2, 6, 24, 0.55)';
+  ctx.shadowBlur = 8;
+  ctx.shadowOffsetY = 3;
+  glassPath(ctx, x, y, w, h, cut);
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, 'rgba(17, 60, 114, 0.93)');
+  g.addColorStop(0.14, 'rgba(4, 20, 44, 0.95)');
+  g.addColorStop(1, 'rgba(4, 20, 44, 0.95)');
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.restore();
+  ctx.save();
+  glassPath(ctx, x + 1, y + 1, w - 2, h - 2, Math.max(2, cut - 1));
+  ctx.clip();
+  ctx.fillStyle = 'rgba(140, 220, 255, 0.10)';
+  ctx.fillRect(x, y, w, 3);
+  const sp = ctx.createRadialGradient(x + w * 0.1, y + h * 0.05, 3, x + w * 0.1, y + h * 0.05, Math.max(w, h) * 0.9);
+  sp.addColorStop(0, 'rgba(255, 176, 84, 0.16)');
+  sp.addColorStop(0.55, 'rgba(255, 140, 50, 0.05)');
+  sp.addColorStop(1, 'rgba(255, 140, 50, 0)');
+  ctx.fillStyle = sp;
+  ctx.fillRect(x, y, w, h);
+  const ds = ctx.createLinearGradient(x, y, x + w, y + h);
+  ds.addColorStop(0.55, 'rgba(16, 6, 44, 0)');
+  ds.addColorStop(1, 'rgba(16, 6, 44, 0.22)');
+  ctx.fillStyle = ds;
+  ctx.fillRect(x, y, w, h);
+  if (h >= 24) {
+    for (let i = 0; i < 4; i += 1) {
+      const mx = x + hs(x * 0.13 + y * 0.29 + i * 7.7) * w;
+      const my = y + hs(x * 0.31 + y * 0.11 + i * 5.3) * h;
+      const mr = Math.max(w, h) * (0.16 + hs(i * 3.9 + x * 0.7) * 0.22);
+      const mg = ctx.createRadialGradient(mx, my, 1, mx, my, mr);
+      mg.addColorStop(0, i % 3 === 2 ? 'rgba(70, 110, 190, 0.07)' : 'rgba(16, 10, 52, 0.08)');
+      mg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = mg;
+      ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+    }
+  }
+  ctx.restore();
+  glassPath(ctx, x, y, w, h, cut);
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
 // ---- the banner plate ---------------------------------------------------------
 // The one banner shape of the reference frame (Cio, 5 Dec): a chevron plate —
 // a wide trapezoid whose sides point outward at the middle, dark blue glass,
@@ -751,11 +806,7 @@ function drawRingLabels(ctx, state) {
       if (lx > CHART.x + 212 && lx < CHART.x + CHART.w - 212 && ly > CHART.y + 16 && ly < CHART.y + CHART.h - 8) {
         ctx.font = SANS(9);
         const twd = ctx.measureText(label).width + 12;
-        ctx.fillStyle = 'rgba(4, 26, 56, 0.78)';
-        ctx.fillRect(lx - twd / 2, ly - 9, twd, 13);
-        ctx.strokeStyle = 'rgba(245, 198, 29, 0.4)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(lx - twd / 2 + 0.5, ly - 8.5, twd - 1, 12);
+        labelGlass(ctx, lx - twd / 2, ly - 9, twd, 13, 'rgba(245, 198, 29, 0.4)');
         text(ctx, label, lx, ly + 1, SANS(9), 'rgba(245, 198, 29, 0.9)', 'center');
         placed = true;
         break;
@@ -1113,11 +1164,7 @@ function drawChart(ctx, state) {
     if (overlaps()) cy = sy + s.radius + 8;
     if (overlaps()) cy = Math.min(sy - s.radius - 58 + 56, CHART.y + CHART.h - 54);
     placed.push({ x: cx, y: cy, w: cw, h: 50 });
-    ctx.fillStyle = 'rgba(1, 85, 144, 0.92)';
-    ctx.fillRect(cx, cy, cw, 50);
-    ctx.strokeStyle = PALETTE.gold;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(cx + 0.5, cy + 0.5, cw - 1, 49);
+    labelGlass(ctx, cx, cy, cw, 50, PALETTE.gold);
     ctx.font = SANS(10);
     let title = `${s.name} — ${s.label}`;
     while (ctx.measureText(title).width > cw - 16 && title.length > 4) title = title.slice(0, -4) + '…';
@@ -1180,11 +1227,7 @@ function drawEdgeArrows(ctx, state) {
     const lw = ctx.measureText(label).width + 12;
     const lx = Math.max(CHART.x + 206, Math.min(CHART.x + CHART.w - lw - 206, ex - lw / 2));
     const ly = ey > cyp ? ey - 34 : ey + 22;
-    ctx.fillStyle = 'rgba(4, 26, 56, 0.85)';
-    ctx.fillRect(lx, ly, lw, 15);
-    ctx.strokeStyle = t.color;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(lx + 0.5, ly + 0.5, lw - 1, 14);
+    labelGlass(ctx, lx, ly, lw, 15, t.color);
     text(ctx, label, lx + lw / 2, ly + 11, SANS(9), t.color, 'center');
   }
 }
