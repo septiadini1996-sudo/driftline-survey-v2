@@ -18,6 +18,69 @@ const SANS = (px, bold = true) => `${bold ? '700 ' : ''}${px}px Verdana, Geneva,
 /** A deterministic 0..1 hash — the painter's seeded hand (v4.1). */
 function hs(n) { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }
 
+/** The labelGlass material, mixed locally (v4.5): the frontier chip wears
+ * the same glass render.js gives the chart's labels — the deep-blue
+ * gradient, the west sun's pool, the indigo shade, the pigment grain and
+ * the soft contact shadow — in glassPath's own cut (top-right and
+ * bottom-left corners), so the chip sits IN the scene's material family. */
+function scanChip(ctx, x, y, w, h) {
+  const c = Math.min(6, w / 2 - 1, h / 2 - 1);
+  const path = () => {
+    ctx.beginPath();
+    ctx.moveTo(x + c, y);
+    ctx.lineTo(x + w - c, y);
+    ctx.lineTo(x + w, y + c);
+    ctx.lineTo(x + w, y + h);
+    ctx.lineTo(x + c, y + h);
+    ctx.lineTo(x, y + h - c);
+    ctx.lineTo(x, y);
+    ctx.closePath();
+  };
+  ctx.save();
+  ctx.shadowColor = 'rgba(2, 6, 24, 0.55)';
+  ctx.shadowBlur = 8;
+  ctx.shadowOffsetY = 3;
+  path();
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, 'rgba(17, 60, 114, 0.93)');
+  g.addColorStop(0.14, 'rgba(4, 20, 44, 0.95)');
+  g.addColorStop(1, 'rgba(4, 20, 44, 0.95)');
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.restore();
+  ctx.save();
+  path();
+  ctx.clip();
+  ctx.fillStyle = 'rgba(140, 220, 255, 0.10)';
+  ctx.fillRect(x, y, w, 3);
+  const sp = ctx.createRadialGradient(x + w * 0.1, y + h * 0.05, 3, x + w * 0.1, y + h * 0.05, Math.max(w, h) * 0.9);
+  sp.addColorStop(0, 'rgba(255, 176, 84, 0.16)');
+  sp.addColorStop(0.55, 'rgba(255, 140, 50, 0.05)');
+  sp.addColorStop(1, 'rgba(255, 140, 50, 0)');
+  ctx.fillStyle = sp;
+  ctx.fillRect(x, y, w, h);
+  const ds = ctx.createLinearGradient(x, y, x + w, y + h);
+  ds.addColorStop(0.55, 'rgba(16, 6, 44, 0)');
+  ds.addColorStop(1, 'rgba(16, 6, 44, 0.22)');
+  ctx.fillStyle = ds;
+  ctx.fillRect(x, y, w, h);
+  for (let i = 0; i < 4; i += 1) {
+    const mx = x + hs(x * 0.13 + y * 0.29 + i * 7.7) * w;
+    const my = y + hs(x * 0.31 + y * 0.11 + i * 5.3) * h;
+    const mr = Math.max(w, h) * (0.16 + hs(i * 3.9 + x * 0.7) * 0.22);
+    const mg = ctx.createRadialGradient(mx, my, 1, mx, my, mr);
+    mg.addColorStop(0, i % 3 === 2 ? 'rgba(70, 110, 190, 0.07)' : 'rgba(16, 10, 52, 0.08)');
+    mg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = mg;
+    ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+  }
+  ctx.restore();
+  path();
+  ctx.strokeStyle = PALETTE.gold;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
 export function drawSurface(ctx, state) {
   const surf = state.surface;
   // This world's own lighting of its family's surface (SURFACE.variants):
@@ -288,6 +351,55 @@ export function drawSurface(ctx, state) {
       ctx.beginPath();
       ctx.arc(rx - surf.rover.dir * (44 + i * 9), ry - 4 - (i % 2) * 5, 3.4 - i * 0.5, 0, Math.PI * 2);
       ctx.fill();
+    }
+  }
+
+  // The scan frontier (v4.5, on Cio's word over his reference frame): east
+  // of the rover's reach the ground is country no survey has touched, and
+  // the frame says so in a still — the world falls out of the one sun's
+  // light into the SPRINGTIDE dark behind a firm lit seam the rover
+  // faces, and a glass chip seated in the dark names it, so the black
+  // reads as UNEXPLORED, never as a painting that ran out. The finds
+  // already pinged stay lit on this side of the seam; nothing beyond it
+  // is drawn at all — the veil is laid over whatever the world put there.
+  if (!surf.veiled) {
+    const fx = rx + 248;
+    if (fx < VIEW.width - 170) {
+      const vTop = 86;
+      const vBot = VIEW.height - 64;
+      const vg = ctx.createLinearGradient(fx - 90, 0, fx + 40, 0);
+      vg.addColorStop(0, 'rgba(5, 8, 26, 0)');
+      vg.addColorStop(0.6, 'rgba(5, 8, 26, 0.52)');
+      vg.addColorStop(1, 'rgba(5, 8, 26, 0.93)');
+      ctx.fillStyle = vg;
+      ctx.fillRect(fx - 90, 0, VIEW.width - fx + 90, vBot);
+      ctx.fillStyle = 'rgba(5, 8, 26, 0.93)';
+      ctx.fillRect(fx + 40, 0, VIEW.width - fx - 40, vBot);
+      // The seam itself: a lit line with seeded ticks pointing east,
+      // into the country the rover has not reached.
+      ctx.save();
+      ctx.strokeStyle = 'rgba(140, 220, 255, 0.16)';
+      ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(fx + 34, vTop); ctx.lineTo(fx + 34, vBot); ctx.stroke();
+      ctx.strokeStyle = 'rgba(196, 236, 255, 0.8)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(fx + 34, vTop); ctx.lineTo(fx + 34, vBot); ctx.stroke();
+      ctx.strokeStyle = 'rgba(196, 236, 255, 0.55)';
+      ctx.lineWidth = 1.4;
+      for (let ty = vTop + 24; ty < vBot - 12; ty += 44) {
+        const tl = 7 + hs(ty * 0.77) * 8;
+        ctx.beginPath(); ctx.moveTo(fx + 34, ty); ctx.lineTo(fx + 34 + tl, ty + 5); ctx.stroke();
+      }
+      ctx.restore();
+      // The chip that names the dark, seated in the solid black, clear
+      // of the seam, the rails and the strip.
+      const cw = 252;
+      const ch = 52;
+      const cxp = Math.min(fx + 92, VIEW.width - cw - 18);
+      const cyp = 300;
+      scanChip(ctx, cxp, cyp, cw, ch);
+      text(ctx, 'UNEXPLORED', cxp + cw / 2, cyp + 21, SANS(14), PALETTE.gold, 'center');
+      text(ctx, 'BEYOND SCAN RANGE — NO SURVEY DATA', cxp + cw / 2, cyp + 39, SANS(9), PALETTE.road, 'center');
     }
   }
 
