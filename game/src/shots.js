@@ -469,6 +469,59 @@ export function stageShot(state, name) {
     state.day = 4;
     return;
   }
+  if (name === 'consequence') {
+    // Dossier frame (v4): the moment a discovery rewrites the run — the
+    // relic docked, its discovery card still up, and the shop it unlocked
+    // already priced in the strip below. The sector behind is nearly
+    // surveyed, as in the other chart frames; two worlds were docked before
+    // the relic and the garden's ground was driven, so the log, the Atlas
+    // count and the cargo all carry a survey in progress. Every number in
+    // the frame is the game's own — the card's payoff, the science it
+    // joined, the prices the shop woke to.
+    const relic = state.sector.sites.find((s) => s.type === 'relic');
+    scanAllBut(state, relic.id);
+    state.call = null;
+    state.decision = null;
+    const terran = state.sector.sites.find((s) => s.type === 'terran');
+    const garden = state.sector.sites.find((s) => s.type === 'garden');
+    for (const site of [terran, garden]) {
+      state.fuel = state.fuelCap; // staging top-up, as in the other frames
+      if (!inScanRange(state, site)) jumpTo(state, site);
+      scanSite(state, site);
+      if (!inDockRange(state.ship, site)) jumpTo(state, site);
+      dockAt(state, site);
+      if (state.decision) chooseDecision(state, 2);
+      state.card = null; // those discoveries were filed long ago; the relic's card is this frame's
+    }
+    // The garden's ground, driven: two finds banked, one kind filed — the
+    // Atlas count and the cargo line move before the relic is ever reached.
+    state.fuel = 80;
+    const surf = makeSurface(state, garden);
+    state.surface = surf;
+    state.surfVisits[garden.id] = true;
+    for (let i = 0; i < 260 && surf.finds.filter((f) => f.taken).length < 2; i += 1) {
+      stepSurface(state, surf, { right: true }, 1 / 30);
+      collectAt(state, surf);
+    }
+    state.surface = null;
+    const firstFind = surf.finds.find((f) => f.taken);
+    if (firstFind) fileKind(state, `${garden.type}:${firstFind.i}`);
+    state.fuel = state.fuelCap;
+    if (!inScanRange(state, relic)) jumpTo(state, relic);
+    scanSite(state, relic);
+    if (!inDockRange(state.ship, relic)) jumpTo(state, relic);
+    dockAt(state, relic); // logs The Cartographer's Ghost: +100 SCIENCE, the shop unlocks, the card rises
+    selectSite(state, relic.id);
+    if (state.card) state.card.t = 0.4;
+    state.call = null; // a call taken on the last jump would cover the card
+    state.decision = null;
+    state.flash = 0;
+    state.fuel = 63;
+    state.day = 9;
+    state.sector.windDay = 3;
+    stormRefresh(state); // the staged day is the storm's day too
+    return;
+  }
   if (name === 'atlas') {
     // Verification staging: the Atlas panel open over a survey in progress —
     // three worlds landed, six kinds met on their surfaces, three filed.

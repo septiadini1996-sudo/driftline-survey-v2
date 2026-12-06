@@ -42,6 +42,23 @@ function chip(ctx, x, y, w, h, cut = 12) {
   ctx.strokeStyle = PALETTE.glassEdge;
   ctx.lineWidth = 1.5;
   ctx.stroke();
+  // ONE SUN (the v4 grade): the flight glass is lit by the same westering
+  // sun as every other surface in the game — the warm pool in the top-left,
+  // the nebula's indigo shade along the lower right.
+  ctx.save();
+  ctx.clip();
+  const sunPool = ctx.createRadialGradient(x + w * 0.10, y + h * 0.05, 4, x + w * 0.10, y + h * 0.05, Math.max(w, h) * 0.9);
+  sunPool.addColorStop(0, 'rgba(255, 176, 84, 0.13)');
+  sunPool.addColorStop(0.55, 'rgba(255, 140, 50, 0.045)');
+  sunPool.addColorStop(1, 'rgba(255, 140, 50, 0)');
+  ctx.fillStyle = sunPool;
+  ctx.fillRect(x, y, w, h);
+  const duskShade = ctx.createLinearGradient(x, y, x + w, y + h);
+  duskShade.addColorStop(0.55, 'rgba(16, 6, 44, 0)');
+  duskShade.addColorStop(1, 'rgba(16, 6, 44, 0.20)');
+  ctx.fillStyle = duskShade;
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
 }
 
 /** A soft radial halo, centred, fading to nothing at r. */

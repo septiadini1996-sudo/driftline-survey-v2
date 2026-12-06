@@ -45,16 +45,32 @@ export function drawSurface(ctx, state) {
   // indigo-violet wash deepening the top of the sky and a warm sun glow in
   // the west, laid over the painting without touching the ground's numbers.
   const wash = ctx.createLinearGradient(0, 0, 0, 430);
-  wash.addColorStop(0, 'rgba(52, 18, 104, 0.20)');
-  wash.addColorStop(0.6, 'rgba(52, 18, 104, 0.05)');
+  wash.addColorStop(0, 'rgba(52, 18, 104, 0.26)');
+  wash.addColorStop(0.6, 'rgba(52, 18, 104, 0.07)');
   wash.addColorStop(1, 'rgba(52, 18, 104, 0)');
   ctx.fillStyle = wash;
   ctx.fillRect(0, 0, VIEW.width, 430);
+  // ONE SUN (the v4 grade): the surface sky is graded into the sector's one
+  // light — the nebula's indigo dusk settles over the eastern sky (the
+  // painting's shadow side), so even an ember noon carries the SPRINGTIDE
+  // shadow colour the space frames wear.
+  const dusk = ctx.createLinearGradient(VIEW.width, 0, VIEW.width * 0.2, 460);
+  dusk.addColorStop(0, 'rgba(30, 12, 72, 0.36)');
+  dusk.addColorStop(0.55, 'rgba(30, 12, 72, 0.12)');
+  dusk.addColorStop(1, 'rgba(30, 12, 72, 0)');
+  ctx.fillStyle = dusk;
+  ctx.fillRect(0, 0, VIEW.width, 470);
   const sg = ctx.createRadialGradient(70, 30, 10, 70, 30, 320);
-  sg.addColorStop(0, 'rgba(255, 120, 40, 0.10)');
+  sg.addColorStop(0, 'rgba(255, 120, 40, 0.17)');
   sg.addColorStop(1, 'rgba(255, 120, 40, 0)');
   ctx.fillStyle = sg;
   ctx.fillRect(0, 0, 420, 360);
+  // The same sun's wide halo, breathing over the whole west of the sky.
+  const halo = ctx.createRadialGradient(70, 30, 60, 70, 30, 640);
+  halo.addColorStop(0, 'rgba(255, 150, 50, 0.08)');
+  halo.addColorStop(1, 'rgba(255, 150, 50, 0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, 720, 470);
 
   const floorY = 690;
   const gy = (wx) => floorY - groundH(surf, wx);
@@ -78,6 +94,39 @@ export function drawSurface(ctx, state) {
     if (sx === -4) ctx.moveTo(sx, yy); else ctx.lineTo(sx, yy);
   }
   ctx.stroke();
+  // ONE SUN on the ground too (the v4 grade): the flat band is broken into
+  // painted pools of light and shadow — warm lit pools seeded along the
+  // ground, indigo shadow pools between them — and the whole band is graded
+  // west to east, warm at the sun's side, indigo where the light gives out,
+  // so the ground sits in the same light as the sky above it.
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(-4, VIEW.height);
+  for (let sx = -4; sx <= VIEW.width + 8; sx += 8) ctx.lineTo(sx, gy(camX + sx));
+  ctx.lineTo(VIEW.width + 4, VIEW.height);
+  ctx.closePath();
+  ctx.clip();
+  for (let i = 0; i < 26; i += 1) {
+    const wx = i * 97 + ((i * 53) % 41);
+    const sx = wx - camX;
+    if (sx < -190 || sx > VIEW.width + 190) continue;
+    const py = gy(wx) + 16 + ((i * 37) % 44);
+    const pr = 60 + ((i * 29) % 70);
+    const warm = i % 3 !== 2;
+    const pg = ctx.createRadialGradient(sx, py, 4, sx, py, pr);
+    pg.addColorStop(0, warm ? 'rgba(255, 158, 64, 0.10)' : 'rgba(14, 6, 40, 0.20)');
+    pg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = pg;
+    ctx.fillRect(sx - pr, py - pr, pr * 2, pr * 2);
+  }
+  const groundLight = ctx.createLinearGradient(0, 0, VIEW.width, 0);
+  groundLight.addColorStop(0, 'rgba(255, 150, 50, 0.13)');
+  groundLight.addColorStop(0.45, 'rgba(255, 150, 50, 0)');
+  groundLight.addColorStop(0.75, 'rgba(16, 6, 44, 0.10)');
+  groundLight.addColorStop(1, 'rgba(16, 6, 44, 0.24)');
+  ctx.fillStyle = groundLight;
+  ctx.fillRect(0, floorY - 110, VIEW.width, VIEW.height - floorY + 110);
+  ctx.restore();
   // Ground glints in the world's own tone, seeded along the ground.
   for (let i = 0; i < 16; i += 1) {
     const wx = i * 143 + 60;

@@ -71,6 +71,26 @@ function glass(ctx, x, y, w, h, edge = PALETTE.glassEdge, cut = 12) {
   ctx.fillStyle = 'rgba(140, 220, 255, 0.10)';
   ctx.fillRect(x, y, w, 3);
   ctx.restore();
+  // ONE SUN (the v4 grade): every glass surface in the game is lit by the
+  // sector's one westering sun — a warm pool settling in its top-left, the
+  // nebula's indigo shade gathering along its lower right — so a panel reads
+  // as a lit object inside the painted world, not a flat cut-out laid over
+  // it. The same light, the same palette, on every frame.
+  ctx.save();
+  glassPath(ctx, x + 1, y + 1, w - 2, h - 2, Math.max(2, cut - 1));
+  ctx.clip();
+  const sunPool = ctx.createRadialGradient(x + w * 0.10, y + h * 0.05, 4, x + w * 0.10, y + h * 0.05, Math.max(w, h) * 0.9);
+  sunPool.addColorStop(0, 'rgba(255, 176, 84, 0.17)');
+  sunPool.addColorStop(0.55, 'rgba(255, 140, 50, 0.06)');
+  sunPool.addColorStop(1, 'rgba(255, 140, 50, 0)');
+  ctx.fillStyle = sunPool;
+  ctx.fillRect(x, y, w, h);
+  const duskShade = ctx.createLinearGradient(x, y, x + w, y + h);
+  duskShade.addColorStop(0.55, 'rgba(16, 6, 44, 0)');
+  duskShade.addColorStop(1, 'rgba(16, 6, 44, 0.24)');
+  ctx.fillStyle = duskShade;
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
 }
 
 function panel(ctx, x, y, w, h, edge = PALETTE.glassEdge) {

@@ -306,6 +306,23 @@ export function drawEnd(ctx, state) {
   const w = 780, h = 584, x = (VIEW.width - w) / 2, y = (VIEW.height - h) / 2;
   ctx.fillStyle = PALETTE.panel;
   ctx.fillRect(x, y, w, h);
+  // ONE SUN (the v4 grade): the ledger panel is lit like every other surface
+  // in the game — the westering sun's warm pool in its top-left, the
+  // nebula's indigo shade along its lower right.
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  const endSun = ctx.createRadialGradient(x + w * 0.10, y + h * 0.05, 4, x + w * 0.10, y + h * 0.05, Math.max(w, h) * 0.9);
+  endSun.addColorStop(0, 'rgba(255, 176, 84, 0.13)');
+  endSun.addColorStop(0.55, 'rgba(255, 140, 50, 0.045)');
+  endSun.addColorStop(1, 'rgba(255, 140, 50, 0)');
+  ctx.fillStyle = endSun;
+  ctx.fillRect(x, y, w, h);
+  const endShade = ctx.createLinearGradient(x, y, x + w, y + h);
+  endShade.addColorStop(0.55, 'rgba(16, 6, 44, 0)');
+  endShade.addColorStop(1, 'rgba(16, 6, 44, 0.20)');
+  ctx.fillStyle = endShade;
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
   ctx.strokeStyle = state.over.kind === 'win' ? PALETTE.gold : PALETTE.red;
   ctx.lineWidth = 2;
   ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
