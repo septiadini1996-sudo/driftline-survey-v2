@@ -11,7 +11,7 @@ import { RARITY } from './discoveries.js';
 import { groundH, returnCost, atLander, FIND_ICONS, surfaceThemeFor } from './surface.js';
 import { kindsMet, TOTAL_KINDS } from './atlas.js';
 import { materialsBanked } from './materials.js';
-import { text, button, drawHud, drawBanner, drawDiscoveryCard, drawFindIcon, HAS_TOUCH } from './render.js';
+import { text, button, drawHud, drawDiscoveryCard, drawFindIcon, HAS_TOUCH } from './render.js';
 
 const SANS = (px, bold = true) => `${bold ? '700 ' : ''}${px}px Verdana, Geneva, sans-serif`;
 
@@ -181,7 +181,6 @@ export function drawSurface(ctx, state) {
   }
 
   drawHud(ctx, state);
-  drawBanner(ctx, state);
   // Surface strip: the numbers of the dive, on a slim bar whose top edge is
   // cut as a chevron banner line — the banner shape, at the strip's scale.
   const by = VIEW.height - 64;

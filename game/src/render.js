@@ -2,7 +2,7 @@
 // Draws every frame: the painted nebula chart, the Kestrel, the sites with their
 // callouts, the HUD, the category panels, the roster, the shop bar and the decision
 // card. Every frame carries the seven mandatory frame elements (§5).
-import { VIEW, CHART, WORLD, LEFT, RIGHT, HUD, BANNER_BAR, SHOP, PALETTE, ECON, BANNER, UPGRADES, CREW, SITE_TYPES, SHIP_DRAW, SURFACE } from './config.js';
+import { VIEW, CHART, WORLD, LEFT, RIGHT, SHOP, PALETTE, ECON, UPGRADES, CREW, SITE_TYPES, SHIP_DRAW, SURFACE } from './config.js';
 import { drawSprite, sprite, siteSpriteKey, surfaceBackdrop } from './sprites.js';
 import { worldToScreen } from './camera.js';
 import { siteCard, scanCostFor } from './scan.js';
@@ -308,96 +308,52 @@ function drawNebula(ctx, state) {
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
 }
 
-// ---- HUD: the glass top bar ---------------------------------------------------
-// The reference frame's instrument bar: the ringed-planet mark and the name,
-// then the ship's numbers in glass pills — SCIENCE, FUEL with its bar, the
-// DAY, the SCORE, the ATLAS count, the WIND — and the SND / MENU keys.
+// ---- HUD: the light chip row ---------------------------------------------------
+// Cio, 6 Dec: the banner is not what wins — the scene is. The heavy top bar
+// (a full-width slab carrying the logo block) and the gold mechanic banner
+// under it are gone from the chart and the surface alike. What remains is
+// ONE slim row of translucent glass chips floating over the scene, in the
+// flight view's own language: the key numbers only — SCIENCE, FUEL, DAY,
+// SCORE, THE ATLAS — and one small MENU key at the right edge. No bar rides
+// the top of the frame any more; the painting breathes behind the chips.
 export function drawHud(ctx, state) {
-  const g = ctx.createLinearGradient(0, 0, 0, HUD.h);
-  g.addColorStop(0, 'rgba(16, 58, 112, 0.97)');
-  g.addColorStop(1, 'rgba(3, 17, 38, 0.97)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, VIEW.width, HUD.h);
-  ctx.fillStyle = 'rgba(140, 220, 255, 0.13)';
-  ctx.fillRect(0, 0, VIEW.width, 3);
-  ctx.strokeStyle = PALETTE.glassEdge;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(0, HUD.h - 0.5); ctx.lineTo(VIEW.width, HUD.h - 0.5); ctx.stroke();
-
-  iconLogo(ctx, 34, 31, 40);
-  text(ctx, 'DRIFTLINE', 62, 33, FONT(25), PALETTE.gold);
-  text(ctx, 'SPACE EXPLORATION', 63, 50, SANS(8), PALETTE.road);
-
-  const py = 9, ph = 44;
+  const py = 10, ph = 36;
+  const mid = py + ph / 2 + 5; // the one line of text each chip carries
   // SCIENCE — the crystal count.
-  let px = 252;
-  chip(ctx, px, py, 128, ph);
-  iconCrystal(ctx, px + 24, py + 22, 17);
-  text(ctx, 'SCIENCE', px + 42, py + 18, SANS(8), PALETTE.road);
-  text(ctx, `${state.science}`, px + 42, py + 37, SANS(16), PALETTE.cream);
-  // FUEL — percent and bar, with the red zone marked.
-  px = 392;
+  let px = 12;
+  chip(ctx, px, py, 148, ph);
+  text(ctx, 'SCIENCE', px + 14, mid, SANS(10), PALETTE.road);
+  text(ctx, `${state.science}`, px + 134, mid, SANS(15), PALETTE.cream, 'right');
+  // FUEL — the percentage, and a slim bar that carries it.
+  px = 168;
   chip(ctx, px, py, 196, ph);
-  iconCanister(ctx, px + 22, py + 23, 24);
   const frac = Math.max(0, state.fuel / state.fuelCap);
-  text(ctx, 'FUEL', px + 42, py + 18, SANS(8), PALETTE.road);
-  text(ctx, `${Math.floor(frac * 100)}%`, px + 76, py + 18, SANS(11), frac < 0.2 ? PALETTE.red : PALETTE.cream);
-  text(ctx, `${Math.floor(state.fuel)}/${state.fuelCap}`, px + 188, py + 18, SANS(9), PALETTE.road, 'right');
+  text(ctx, 'FUEL', px + 14, mid, SANS(10), PALETTE.road);
   ctx.fillStyle = '#041A38';
-  ctx.fillRect(px + 42, py + 26, 146, 10);
+  ctx.fillRect(px + 58, py + 15, 76, 6);
   ctx.fillStyle = frac < 0.2 ? PALETTE.red : frac < 0.45 ? PALETTE.gold : PALETTE.green;
-  ctx.fillRect(px + 42, py + 26, 146 * frac, 10);
-  ctx.strokeStyle = PALETTE.red;
-  ctx.strokeRect(px + 42 + 146 * 0.2, py + 25.5, 1, 11);
+  ctx.fillRect(px + 58, py + 15, 76 * frac, 6);
   ctx.strokeStyle = PALETTE.glassSoft;
-  ctx.strokeRect(px + 42.5, py + 26.5, 145, 9);
-  // DAY — the sun and the count.
-  px = 600;
+  ctx.strokeRect(px + 58.5, py + 15.5, 75, 5);
+  text(ctx, `${Math.floor(frac * 100)}%`, px + 182, mid, SANS(15), frac < 0.2 ? PALETTE.red : PALETTE.cream, 'right');
+  // DAY — the count against the limit.
+  px = 372;
   chip(ctx, px, py, 128, ph);
-  iconSun(ctx, px + 23, py + 22, 22);
-  text(ctx, 'DAY', px + 42, py + 18, SANS(8), PALETTE.road);
-  text(ctx, `${state.day} / ${ECON.dayLimit}`, px + 42, py + 37, SANS(14), state.day > ECON.dayLimit - 7 ? PALETTE.red : PALETTE.cream);
+  text(ctx, 'DAY', px + 14, mid, SANS(10), PALETTE.road);
+  text(ctx, `${state.day} / ${ECON.dayLimit}`, px + 114, mid, SANS(15), state.day > ECON.dayLimit - 7 ? PALETTE.red : PALETTE.cream, 'right');
   // SCORE — the survey's running grade, in points.
-  px = 740;
-  chip(ctx, px, py, 122, ph);
-  iconTarget(ctx, px + 23, py + 22, 24);
-  text(ctx, 'SCORE', px + 42, py + 18, SANS(8), PALETTE.road);
-  text(ctx, `${finalScore(state)}`, px + 42, py + 37, SANS(14), PALETTE.cream);
-  // ATLAS — the collection, counted; the pill itself opens the matrix.
-  px = 874;
-  chip(ctx, px, py, 132, ph, PALETTE.gold);
-  iconGrid(ctx, px + 23, py + 22, 20);
-  text(ctx, 'THE ATLAS', px + 42, py + 18, SANS(8), PALETTE.road);
-  text(ctx, `${kindsMet(state)} / ${TOTAL_KINDS} MET`, px + 42, py + 37, SANS(12), PALETTE.gold);
-  reg(state, 'atlas', px, py, 132, ph);
-  // WIND — the solar wind's arrow and its day.
-  px = 1018;
-  chip(ctx, px, py, 108, ph);
-  const wa = state.sector.wind.angle;
-  ctx.save();
-  ctx.translate(px + 22, py + 22);
-  ctx.rotate(wa);
-  ctx.strokeStyle = PALETTE.gold;
-  ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.moveTo(-11, 0); ctx.lineTo(10, 0); ctx.moveTo(4, -5); ctx.lineTo(11, 0); ctx.lineTo(4, 5); ctx.stroke();
-  ctx.restore();
-  text(ctx, 'WIND', px + 42, py + 18, SANS(8), PALETTE.road);
-  text(ctx, `DAY ${state.sector.windDay}`, px + 42, py + 37, SANS(12), PALETTE.cream);
-  button(ctx, state, 'sound', 1138, py, 52, ph, state.sound ? 'SND' : 'MUTE', { small: true });
-  button(ctx, state, 'menu', 1198, py, 74, ph, 'MENU', { small: true });
-}
-
-export function drawBanner(ctx, state) {
-  // The mechanic banner: a chevron banner plate riding under the top bar —
-  // the loudest element on the frame after the game title. Headline big and
-  // bold; the cause chains beneath it in cream at a size the jury's contact
-  // sheet can still read.
-  const y = BANNER_BAR.y;
-  const b = state.bannerOverride || BANNER;
-  bannerPlate(ctx, 640, y + BANNER_BAR.h / 2, 1246, BANNER_BAR.h + 4, PALETTE.gold);
-  text(ctx, b.headline, 640, y + 16, FONT(15), PALETTE.gold, 'center');
-  // The Atlas counter rides the banner: the collection, counted, in every frame.
-  text(ctx, `${b.chain1}   ·   ${b.chain2}   ·   ATLAS ${kindsMet(state)}/${TOTAL_KINDS} MET · ${kindsFiled(state)} FILED`, 640, y + 30, SANS(10), PALETTE.cream, 'center');
+  px = 508;
+  chip(ctx, px, py, 140, ph);
+  text(ctx, 'SCORE', px + 14, mid, SANS(10), PALETTE.road);
+  text(ctx, `${finalScore(state)}`, px + 126, mid, SANS(15), PALETTE.cream, 'right');
+  // ATLAS — the collection, counted; the chip itself opens the matrix.
+  px = 656;
+  chip(ctx, px, py, 196, ph, PALETTE.gold);
+  text(ctx, 'THE ATLAS', px + 14, mid, SANS(10), PALETTE.road);
+  text(ctx, `${kindsMet(state)} / ${TOTAL_KINDS} MET`, px + 182, mid, SANS(13), PALETTE.gold, 'right');
+  reg(state, 'atlas', px, py, 196, ph);
+  // MENU — one small key at the right edge.
+  button(ctx, state, 'menu', 1192, py, 76, ph, 'MENU', { small: true });
 }
 
 // ---- the storm ---------------------------------------------------------------
@@ -2379,7 +2335,6 @@ export function drawGame(ctx, state) {
   drawLeftPanel(ctx, state);
   drawRightPanel(ctx, state);
   drawHud(ctx, state);
-  drawBanner(ctx, state);
   drawShop(ctx, state);
   drawDiscoveryCard(ctx, state);
   if (state.showAtlas) drawAtlasPanel(ctx, state);
