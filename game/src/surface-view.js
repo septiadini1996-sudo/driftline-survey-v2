@@ -5,13 +5,14 @@
 // Split out of render.js (the R3 sprint) so the second game's view is a
 // file of its own; the shared instruments (text, buttons, HUD, banner,
 // find icons) are render.js's and are imported, not copied.
-import { VIEW, SURFACE, PALETTE } from './config.js';
+import { VIEW, SURFACE, PALETTE, ECON } from './config.js';
 import { drawSprite, surfaceBackdrop, groundStrip } from './sprites.js';
 import { RARITY } from './discoveries.js';
 import { groundH, returnCost, atLander, FIND_ICONS, surfaceThemeFor } from './surface.js';
 import { kindsMet, TOTAL_KINDS } from './atlas.js';
 import { materialsBanked } from './materials.js';
-import { text, button, drawHud, drawDiscoveryCard, drawFindIcon, HAS_TOUCH } from './render.js';
+import { finalScore } from './economy.js';
+import { text, button, reg, drawDiscoveryCard, drawFindIcon, HAS_TOUCH } from './render.js';
 
 const SANS = (px, bold = true) => `${bold ? '700 ' : ''}${px}px Verdana, Geneva, sans-serif`;
 
@@ -36,15 +37,23 @@ function scanChip(ctx, x, y, w, h) {
     ctx.lineTo(x, y);
     ctx.closePath();
   };
+  // The scene's warm air around the chip (v4.6): a soft amber breath
+  // behind the glass, so the chip sits IN the dark's light instead of
+  // pasted over it — a seated instrument, not a sticker.
+  const halo = ctx.createRadialGradient(x + w / 2, y + h / 2, 8, x + w / 2, y + h / 2, w * 0.78);
+  halo.addColorStop(0, 'rgba(255, 150, 60, 0.10)');
+  halo.addColorStop(1, 'rgba(255, 150, 60, 0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(x - w * 0.3, y - h * 0.8, w * 1.6, h * 2.6);
   ctx.save();
   ctx.shadowColor = 'rgba(2, 6, 24, 0.55)';
   ctx.shadowBlur = 8;
   ctx.shadowOffsetY = 3;
   path();
   const g = ctx.createLinearGradient(0, y, 0, y + h);
-  g.addColorStop(0, 'rgba(17, 60, 114, 0.93)');
-  g.addColorStop(0.14, 'rgba(4, 20, 44, 0.95)');
-  g.addColorStop(1, 'rgba(4, 20, 44, 0.95)');
+  g.addColorStop(0, 'rgba(17, 60, 114, 0.90)');
+  g.addColorStop(0.14, 'rgba(4, 20, 44, 0.92)');
+  g.addColorStop(1, 'rgba(4, 20, 44, 0.92)');
   ctx.fillStyle = g;
   ctx.fill();
   ctx.restore();
@@ -76,9 +85,130 @@ function scanChip(ctx, x, y, w, h) {
   }
   ctx.restore();
   path();
+  ctx.save();
+  ctx.globalAlpha = 0.55; // the rim melts a little into the dark (v4.6)
   ctx.strokeStyle = PALETTE.gold;
   ctx.lineWidth = 1;
   ctx.stroke();
+  ctx.restore();
+}
+
+/** A lighter glass for the surface's own status (v4.6): scanChip's cut
+ * and material at a lower fill weight, so the panel rests in the scene's
+ * air instead of slabbing over it. */
+function slimGlass(ctx, x, y, w, h, edge) {
+  const c = Math.min(6, w / 2 - 1, h / 2 - 1);
+  const path = () => {
+    ctx.beginPath();
+    ctx.moveTo(x + c, y);
+    ctx.lineTo(x + w - c, y);
+    ctx.lineTo(x + w, y + c);
+    ctx.lineTo(x + w, y + h);
+    ctx.lineTo(x + c, y + h);
+    ctx.lineTo(x, y + h - c);
+    ctx.lineTo(x, y);
+    ctx.closePath();
+  };
+  ctx.save();
+  ctx.shadowColor = 'rgba(2, 6, 24, 0.45)';
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetY = 2;
+  path();
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, 'rgba(17, 60, 114, 0.82)');
+  g.addColorStop(0.14, 'rgba(4, 20, 44, 0.86)');
+  g.addColorStop(1, 'rgba(4, 20, 44, 0.86)');
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.restore();
+  ctx.save();
+  path();
+  ctx.clip();
+  ctx.fillStyle = 'rgba(140, 220, 255, 0.08)';
+  ctx.fillRect(x, y, w, 2);
+  const sp = ctx.createRadialGradient(x + w * 0.1, y + h * 0.05, 3, x + w * 0.1, y + h * 0.05, Math.max(w, h) * 0.9);
+  sp.addColorStop(0, 'rgba(255, 176, 84, 0.13)');
+  sp.addColorStop(1, 'rgba(255, 140, 50, 0)');
+  ctx.fillStyle = sp;
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
+  path();
+  ctx.save();
+  ctx.globalAlpha = 0.75;
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** The surface's own status row (v4.6, on Cio's word over Luna's frame —
+ * "buat seperti luna ini status nya"): the same six instruments the
+ * shared drawHud carries, at Luna's proportions — two light clusters
+ * hugging the frame's edges, the ship's numbers west (SCIENCE · FUEL ·
+ * DAY), the survey's east (SCORE · THE ATLAS · MENU), the top centre
+ * left open to the sky. Under that open centre, the drive's cause-chain
+ * rides on ONE slim line, small and light — the banner resized to the
+ * reference's measure, a whisper instead of a slab. The chart keeps the
+ * shared drawHud untouched; only the surface wears this cut. */
+function drawSurfaceHud(ctx, state) {
+  const py = 10, ph = 32;
+  const mid = py + ph / 2 + 4.5;
+  // West cluster — the ship.
+  let px = 12;
+  slimGlass(ctx, px, py, 124, ph, PALETTE.glassSoft);
+  text(ctx, 'SCIENCE', px + 12, mid, SANS(9), PALETTE.road);
+  text(ctx, `${state.science}`, px + 112, mid, SANS(14), PALETTE.cream, 'right');
+  px = 144;
+  slimGlass(ctx, px, py, 176, ph, PALETTE.glassSoft);
+  const frac = Math.max(0, state.fuel / state.fuelCap);
+  text(ctx, 'FUEL', px + 12, mid, SANS(9), PALETTE.road);
+  // The segmented bar, at the slim cut — the same nine segments, the
+  // same colour verdicts the shared HUD's bar carries.
+  ctx.fillStyle = '#041A38';
+  ctx.fillRect(px + 50, py + 13, 66, 6);
+  const segBase = frac < 0.2 ? ['#FF9A8A', PALETTE.red, '#A82318'] : frac < 0.45 ? ['#FFE066', PALETTE.gold, '#9A7410'] : ['#B6F29A', PALETTE.green, '#3E7D24'];
+  const segN = 9; const segGap = 1.5;
+  const segW = (66 - segGap * (segN - 1)) / segN;
+  const segLit = Math.round(frac * segN);
+  for (let i = 0; i < segLit; i += 1) {
+    const seg = ctx.createLinearGradient(0, py + 13, 0, py + 19);
+    seg.addColorStop(0, segBase[0]);
+    seg.addColorStop(0.45, segBase[1]);
+    seg.addColorStop(1, segBase[2]);
+    ctx.fillStyle = seg;
+    ctx.fillRect(px + 50 + i * (segW + segGap), py + 13.5, segW, 5);
+  }
+  ctx.strokeStyle = PALETTE.glassSoft;
+  ctx.strokeRect(px + 50.5, py + 13.5, 65, 5);
+  text(ctx, `${Math.floor(frac * 100)}%`, px + 164, mid, SANS(14), frac < 0.2 ? PALETTE.red : PALETTE.cream, 'right');
+  px = 328;
+  slimGlass(ctx, px, py, 106, ph, PALETTE.glassSoft);
+  text(ctx, 'DAY', px + 12, mid, SANS(9), PALETTE.road);
+  text(ctx, `${state.day} / ${ECON.dayLimit}`, px + 95, mid, SANS(14), state.day > ECON.dayLimit - 7 ? PALETTE.red : PALETTE.cream, 'right');
+  // East cluster — the survey.
+  px = 902;
+  slimGlass(ctx, px, py, 118, ph, PALETTE.glassSoft);
+  text(ctx, 'SCORE', px + 12, mid, SANS(9), PALETTE.road);
+  text(ctx, `${finalScore(state)}`, px + 107, mid, SANS(14), PALETTE.cream, 'right');
+  px = 1028;
+  slimGlass(ctx, px, py, 164, ph, PALETTE.gold);
+  text(ctx, 'THE ATLAS', px + 12, mid, SANS(9), PALETTE.road);
+  text(ctx, `${kindsMet(state)} / ${TOTAL_KINDS} MET`, px + 153, mid, SANS(12), PALETTE.gold, 'right');
+  reg(state, 'atlas', px, py, 164, ph);
+  button(ctx, state, 'menu', 1200, py, 68, ph, 'MENU', { small: true });
+  // The chain banner, resized (v4.6): one slim line under the open
+  // centre — the surface's own cause and effect, in our words.
+  const bw = 430, bh = 23, bx = VIEW.width / 2 - bw / 2, byy = 52;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(bx, byy, bw, bh, 11);
+  ctx.fillStyle = 'rgba(3, 14, 34, 0.52)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(140, 220, 255, 0.30)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+  text(ctx, 'LAND ▸ DRIVE ▸ FINDS ▸ MATERIALS · FUEL ▸ THE WAY HOME', VIEW.width / 2, byy + 15.5, SANS(10), PALETTE.road, 'center');
 }
 
 export function drawSurface(ctx, state) {
@@ -137,6 +267,22 @@ export function drawSurface(ctx, state) {
   halo.addColorStop(1, 'rgba(255, 150, 50, 0)');
   ctx.fillStyle = halo;
   ctx.fillRect(0, 0, 720, 470);
+
+  // The ember light pools low over the ground line (v4.6, on Cio's word —
+  // Luna's light, not a ruled grade): the west's warmth gathers along the
+  // horizon and dies gradually eastward, so the painting and the ground
+  // breathe one warm air and no wash ends on a hard edge.
+  const pool = ctx.createRadialGradient(400, 668, 40, 400, 668, 620);
+  pool.addColorStop(0, 'rgba(255, 138, 44, 0.13)');
+  pool.addColorStop(0.55, 'rgba(255, 110, 36, 0.05)');
+  pool.addColorStop(1, 'rgba(255, 110, 36, 0)');
+  ctx.fillStyle = pool;
+  ctx.fillRect(0, 240, VIEW.width, 460);
+  const pool2 = ctx.createRadialGradient(120, 700, 20, 120, 700, 380);
+  pool2.addColorStop(0, 'rgba(255, 170, 70, 0.10)');
+  pool2.addColorStop(1, 'rgba(255, 170, 70, 0)');
+  ctx.fillStyle = pool2;
+  ctx.fillRect(0, 330, 520, 370);
 
   const floorY = 690;
   const gy = (wx) => floorY - groundH(surf, wx);
@@ -236,6 +382,19 @@ export function drawSurface(ctx, state) {
   groundLight.addColorStop(1, 'rgba(16, 6, 44, 0.24)');
   ctx.fillStyle = groundLight;
   ctx.fillRect(0, floorY - 110, VIEW.width, VIEW.height - floorY + 110);
+  ctx.restore();
+  // The crest's light, melted (v4.6): a wide warm breath stroked under
+  // the rim first, so the lit edge rests in the scene's air instead of
+  // ruled across the painting.
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 170, 80, 0.15)';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  for (let sx = -4; sx <= VIEW.width + 8; sx += 8) {
+    const yy = gy(camX + sx);
+    if (sx === -4) ctx.moveTo(sx, yy); else ctx.lineTo(sx, yy);
+  }
+  ctx.stroke();
   ctx.restore();
   // The crest's lit edge, laid over the painting (moved here in v4.2).
   ctx.strokeStyle = theme.rim;
@@ -354,45 +513,62 @@ export function drawSurface(ctx, state) {
     }
   }
 
-  // The scan frontier (v4.5, on Cio's word over his reference frame): east
-  // of the rover's reach the ground is country no survey has touched, and
-  // the frame says so in a still — the world falls out of the one sun's
-  // light into the SPRINGTIDE dark behind a firm lit seam the rover
-  // faces, and a glass chip seated in the dark names it, so the black
-  // reads as UNEXPLORED, never as a painting that ran out. The finds
-  // already pinged stay lit on this side of the seam; nothing beyond it
-  // is drawn at all — the veil is laid over whatever the world put there.
+  // The scan frontier (v4.5, on Cio's word over his reference frame; the
+  // light re-graded v4.6, again on his word — "jangan terlalu kaku"):
+  // east of the rover's reach the ground is country no survey has
+  // touched, and the frame says so in a still — but the dark now gathers
+  // the way dusk does, in one long gradual fall of the one sun's light,
+  // and the frontier itself is a bank of lit mist breathing along a
+  // gently wandering line, never a laser seam. Warm sunset air bleeds a
+  // little way into the fall before it dies. The glass chip seated in
+  // the dark still names it, so the black reads as UNEXPLORED, never as
+  // a painting that ran out. The finds already pinged stay lit on this
+  // side of the fall; nothing beyond it is drawn at all — the veil is
+  // laid over whatever the world put there.
   if (!surf.veiled) {
     const fx = rx + 248;
     if (fx < VIEW.width - 170) {
       const vTop = 86;
-      const vBot = VIEW.height - 64;
-      const vg = ctx.createLinearGradient(fx - 90, 0, fx + 40, 0);
-      vg.addColorStop(0, 'rgba(5, 8, 26, 0)');
-      vg.addColorStop(0.6, 'rgba(5, 8, 26, 0.52)');
-      vg.addColorStop(1, 'rgba(5, 8, 26, 0.93)');
+      const vBot = VIEW.height - 54;
+      // The fall of light: six stops easing into the SPRINGTIDE dark.
+      const vg = ctx.createLinearGradient(fx - 150, 0, fx + 170, 0);
+      vg.addColorStop(0, 'rgba(6, 7, 22, 0)');
+      vg.addColorStop(0.3, 'rgba(6, 7, 22, 0.13)');
+      vg.addColorStop(0.52, 'rgba(6, 7, 22, 0.34)');
+      vg.addColorStop(0.7, 'rgba(6, 7, 22, 0.59)');
+      vg.addColorStop(0.86, 'rgba(6, 7, 22, 0.83)');
+      vg.addColorStop(1, 'rgba(6, 7, 22, 0.94)');
       ctx.fillStyle = vg;
-      ctx.fillRect(fx - 90, 0, VIEW.width - fx + 90, vBot);
-      ctx.fillStyle = 'rgba(5, 8, 26, 0.93)';
-      ctx.fillRect(fx + 40, 0, VIEW.width - fx - 40, vBot);
-      // The seam itself: a lit line with seeded ticks pointing east,
-      // into the country the rover has not reached.
-      ctx.save();
-      ctx.strokeStyle = 'rgba(140, 220, 255, 0.16)';
-      ctx.lineWidth = 7;
-      ctx.beginPath(); ctx.moveTo(fx + 34, vTop); ctx.lineTo(fx + 34, vBot); ctx.stroke();
-      ctx.strokeStyle = 'rgba(196, 236, 255, 0.8)';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(fx + 34, vTop); ctx.lineTo(fx + 34, vBot); ctx.stroke();
-      ctx.strokeStyle = 'rgba(196, 236, 255, 0.55)';
-      ctx.lineWidth = 1.4;
-      for (let ty = vTop + 24; ty < vBot - 12; ty += 44) {
-        const tl = 7 + hs(ty * 0.77) * 8;
-        ctx.beginPath(); ctx.moveTo(fx + 34, ty); ctx.lineTo(fx + 34 + tl, ty + 5); ctx.stroke();
+      ctx.fillRect(fx - 150, 0, 320, vBot);
+      ctx.fillStyle = 'rgba(6, 7, 22, 0.94)';
+      ctx.fillRect(fx + 170, 0, VIEW.width - fx - 170, vBot);
+      // The warm bleed: the sun's air dying into the fog.
+      const bleed = ctx.createLinearGradient(fx - 150, 0, fx + 130, 0);
+      bleed.addColorStop(0, 'rgba(255, 140, 50, 0)');
+      bleed.addColorStop(0.45, 'rgba(255, 140, 50, 0.07)');
+      bleed.addColorStop(1, 'rgba(255, 140, 50, 0)');
+      ctx.fillStyle = bleed;
+      ctx.fillRect(fx - 150, 0, 280, vBot);
+      // The frontier as lit mist: a wide soft glow where the scan's
+      // light thins, and seeded puffs drifting along a wandering line.
+      const glow = ctx.createLinearGradient(fx - 40, 0, fx + 90, 0);
+      glow.addColorStop(0, 'rgba(170, 220, 255, 0)');
+      glow.addColorStop(0.5, 'rgba(170, 220, 255, 0.09)');
+      glow.addColorStop(1, 'rgba(170, 220, 255, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(fx - 40, vTop - 30, 130, vBot - vTop + 30);
+      for (let i = 0; i < 15; i += 1) {
+        const my = vTop + 16 + i * ((vBot - vTop - 30) / 14);
+        const mx = fx + 22 + Math.sin(my * 0.011 + 1.7) * 9 + (hs(i * 3.31) - 0.5) * 14;
+        const mr = 42 + hs(i * 7.13) * 46;
+        const mg = ctx.createRadialGradient(mx, my, 2, mx, my, mr);
+        mg.addColorStop(0, `rgba(196, 232, 255, ${0.05 + hs(i * 5.77) * 0.045})`);
+        mg.addColorStop(1, 'rgba(196, 232, 255, 0)');
+        ctx.fillStyle = mg;
+        ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
       }
-      ctx.restore();
       // The chip that names the dark, seated in the solid black, clear
-      // of the seam, the rails and the strip.
+      // of the frontier, the rails and the strip.
       const cw = 252;
       const ch = 52;
       const cxp = Math.min(fx + 92, VIEW.width - cw - 18);
@@ -418,43 +594,45 @@ export function drawSurface(ctx, state) {
     }
   }
 
-  drawHud(ctx, state);
+  drawSurfaceHud(ctx, state);
   // Surface strip: the numbers of the dive, on a slim bar whose top edge is
   // cut as a chevron banner line — the banner shape, at the strip's scale.
-  const by = VIEW.height - 64;
+  // Slimmed in v4.6 (64 → 54) to the reference's measure: the strip is
+  // furniture, not a second sky.
+  const by = VIEW.height - 54;
   ctx.fillStyle = 'rgba(4, 26, 56, 0.94)';
-  ctx.fillRect(0, by, VIEW.width, 64);
+  ctx.fillRect(0, by, VIEW.width, 54);
   ctx.strokeStyle = PALETTE.gold;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(0, by + 7.5);
-  ctx.lineTo(548, by + 7.5);
-  ctx.lineTo(640, by - 6.5);
-  ctx.lineTo(732, by + 7.5);
-  ctx.lineTo(VIEW.width, by + 7.5);
+  ctx.moveTo(0, by + 6);
+  ctx.lineTo(548, by + 6);
+  ctx.lineTo(640, by - 4.5);
+  ctx.lineTo(732, by + 6);
+  ctx.lineTo(VIEW.width, by + 6);
   ctx.stroke();
   ctx.strokeStyle = PALETTE.cyan;
   ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.moveTo(0, by + 10.5);
-  ctx.lineTo(552, by + 10.5);
-  ctx.lineTo(640, by - 2.5);
-  ctx.lineTo(728, by + 10.5);
-  ctx.lineTo(VIEW.width, by + 10.5);
+  ctx.moveTo(0, by + 8.5);
+  ctx.lineTo(552, by + 8.5);
+  ctx.lineTo(640, by - 1.5);
+  ctx.lineTo(728, by + 8.5);
+  ctx.lineTo(VIEW.width, by + 8.5);
   ctx.stroke();
   const out = Math.max(0, Math.round(surf.rover.x - surf.landerX));
   const rc = returnCost(surf);
   const danger = rc >= state.fuel - 1;
   const warn = !danger && rc >= state.fuel * 0.5;
-  text(ctx, `SURFACE — ${surf.siteName}`, 14, by + 24, SANS(13), PALETTE.gold);
-  text(ctx, surf.veiled ? 'VEILED WORLD — FINDS PAY x2' : `${surf.siteType.toUpperCase()} WORLD`, 14, by + 44, SANS(10), PALETTE.road);
-  text(ctx, `OUT ${out} M`, 330, by + 24, SANS(13), PALETTE.cream);
-  text(ctx, `FINDS ${surf.finds.filter((f) => f.taken).length}/${surf.finds.length} · ATLAS ${kindsMet(state)}/${TOTAL_KINDS}`, 330, by + 44, SANS(10), PALETTE.road);
-  text(ctx, `RETURN COST ${rc} FUEL`, 520, by + 24, SANS(15), danger ? PALETTE.red : warn ? PALETTE.gold : PALETTE.cyan);
-  text(ctx, danger ? 'POINT OF NO RETURN' : warn ? 'THE WAY BACK IS NOT FREE' : 'THE WAY BACK IS PAID FOR', 520, by + 44, SANS(10), danger ? PALETTE.red : PALETTE.road);
-  text(ctx, `FUEL ${Math.floor(state.fuel)} · MAT ${materialsBanked(state)}`, 800, by + 24, SANS(13), state.fuel < 15 ? PALETTE.red : PALETTE.cream);
-  text(ctx, surf.inHazard ? `⚠ ${surf.inHazard} — BURN x${SURFACE.hazardBurn}` : 'A / D OR ◀ ▶ TO DRIVE', 800, by + 44, SANS(10), surf.inHazard ? PALETTE.red : PALETTE.road);
-  button(ctx, state, 'liftoff', 1010, by + 12, 250, 40, atLander(surf) ? 'LIFT OFF — RETURN TO ORBIT' : 'LIFT OFF — DRIVE HOME FIRST', { enabled: atLander(surf) });
+  text(ctx, `SURFACE — ${surf.siteName}`, 14, by + 20, SANS(12), PALETTE.gold);
+  text(ctx, surf.veiled ? 'VEILED WORLD — FINDS PAY x2' : `${surf.siteType.toUpperCase()} WORLD`, 14, by + 39, SANS(9), PALETTE.road);
+  text(ctx, `OUT ${out} M`, 330, by + 20, SANS(12), PALETTE.cream);
+  text(ctx, `FINDS ${surf.finds.filter((f) => f.taken).length}/${surf.finds.length} · ATLAS ${kindsMet(state)}/${TOTAL_KINDS}`, 330, by + 39, SANS(9), PALETTE.road);
+  text(ctx, `RETURN COST ${rc} FUEL`, 520, by + 20, SANS(14), danger ? PALETTE.red : warn ? PALETTE.gold : PALETTE.cyan);
+  text(ctx, danger ? 'POINT OF NO RETURN' : warn ? 'THE WAY BACK IS NOT FREE' : 'THE WAY BACK IS PAID FOR', 520, by + 39, SANS(9), danger ? PALETTE.red : PALETTE.road);
+  text(ctx, `FUEL ${Math.floor(state.fuel)} · MAT ${materialsBanked(state)}`, 800, by + 20, SANS(12), state.fuel < 15 ? PALETTE.red : PALETTE.cream);
+  text(ctx, surf.inHazard ? `⚠ ${surf.inHazard} — BURN x${SURFACE.hazardBurn}` : 'A / D OR ◀ ▶ TO DRIVE', 800, by + 39, SANS(9), surf.inHazard ? PALETTE.red : PALETTE.road);
+  button(ctx, state, 'liftoff', 1010, by + 10, 250, 34, atLander(surf) ? 'LIFT OFF — RETURN TO ORBIT' : 'LIFT OFF — DRIVE HOME FIRST', { enabled: atLander(surf) });
   // Touch drive pads — touch devices only (see HAS_TOUCH above).
   if (HAS_TOUCH) {
     button(ctx, state, 'tleft', 14, VIEW.height - 150, 76, 64, '◀', {});
