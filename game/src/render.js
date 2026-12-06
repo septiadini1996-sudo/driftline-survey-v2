@@ -4,7 +4,7 @@
 // card. Every frame carries the seven mandatory frame elements (§5).
 import { VIEW, CHART, WORLD, LEFT, RIGHT, SHOP, PALETTE, ECON, UPGRADES, CREW, SITE_TYPES, SHIP_DRAW, SURFACE } from './config.js';
 import { drawSprite, sprite, siteSpriteKey, surfaceBackdrop } from './sprites.js';
-import { worldToScreen } from './camera.js';
+import { worldToScreen, ORB, orbitalPoint, orbitalSitePoint } from './camera.js';
 import { siteCard, scanCostFor } from './scan.js';
 import { discoveryCount, RARITY } from './discoveries.js';
 import { finalScore, ladePerDay, ladeRateFor, siteWorked } from './economy.js';
@@ -15,7 +15,7 @@ import { drawSurface } from './surface-view.js';
 import { drawFlightView } from './flight-view.js';
 import { kindsMet, kindsFiled, FAMILIES, FAMILY_LABEL, FORM_LABEL, kindKey, TOTAL_KINDS } from './atlas.js';
 import { materialsBanked } from './materials.js';
-import { ZONES } from './zones.js';
+import { ZONES, TOTAL_ZONES } from './zones.js';
 
 const PLANET_TYPES = ['terran', 'ember', 'ice', 'garden'];
 
@@ -868,6 +868,15 @@ function cardRect() {
 function windChipRect() {
   return { x: CHART.x + 204, y: CHART.y + CHART.h - 56, w: 104, h: 46 };
 }
+// The orbital chart's own furniture (v4.10): the legend glass at the
+// field's north-west, the sector overview at its north-east, and the
+// home star's seat at its heart — her disc and her name plate kept as
+// two rects, so a world may ride the halo between them — worlds, plates
+// and callouts keep clear of them as they do of the banner and the rails.
+function legendRect() { return { x: CHART.x + 198, y: CHART.y + 8, w: 174, h: 160 }; }
+function overviewRect() { return { x: CHART.x + CHART.w - 388, y: CHART.y + 8, w: 190, h: 124 }; }
+function starRect() { return { x: ORB.cx - 54, y: ORB.cy - 54, w: 108, h: 108 }; }
+function corePlateRect() { return { x: ORB.cx - 130, y: ORB.cy + 68, w: 260, h: 48 }; }
 function furnitureRects(state) {
   const rects = [
     bannerRect(),
@@ -875,6 +884,10 @@ function furnitureRects(state) {
     { x: LEFT.x, y: LEFT.y, w: LEFT.w, h: LEFT.h },
     { x: RIGHT.x, y: RIGHT.y, w: RIGHT.w, h: RIGHT.h },
   ];
+  if (state.orbital) {
+    rects.push(legendRect(), overviewRect(), starRect(), corePlateRect());
+    if (state.__orbPlates) rects.push(...state.__orbPlates);
+  }
   if (state.card) rects.push(cardRect());
   return rects;
 }
@@ -921,6 +934,23 @@ function drawRingLabels(ctx, state) {
         break;
       }
     }
+    if (!placed && state.orbital) {
+      // The orbital chart (v4.10): the inner rings' tags find no open
+      // arc at the origin's bearings — walk the ring's own ellipse
+      // until the chip sits clear of every plate and panel.
+      ctx.font = SANS(9);
+      const twd = ctx.measureText(label).width + 12;
+      const rb = ORB.bands[ring.n - 1][1];
+      for (let a = -Math.PI; a < Math.PI && !placed; a += 0.08) {
+        const lx = ORB.cx + Math.cos(a) * rb;
+        const ly = ORB.cy + Math.sin(a) * rb * ORB.squash;
+        if (lx < CHART.x + 212 || lx > CHART.x + CHART.w - 212 || ly < CHART.y + 16 || ly > CHART.y + CHART.h - 8) continue;
+        if (furnitureRects(state).some((r) => rectsHit({ x: lx - twd / 2, y: ly - 9, w: twd, h: 13 }, r))) continue;
+        labelGlass(ctx, lx - twd / 2, ly - 9, twd, 13, 'rgba(245, 198, 29, 0.4)');
+        text(ctx, label, lx, ly + 1, SANS(9), 'rgba(245, 198, 29, 0.9)', 'center');
+        placed = true;
+      }
+    }
     if (!placed && ring.n === 4) {
       const cradle = sector.sites.find((s) => s.type === 'cradle');
       if (cradle) {
@@ -939,6 +969,7 @@ function drawRingLabels(ctx, state) {
 function drawChart(ctx, state) {
   const cam = state.camera || { x: WORLD.x, y: WORLD.y };
   const pano = state.panorama || null;
+  const orb = state.orbital || null;
   ctx.save();
   ctx.beginPath();
   ctx.rect(CHART.x, CHART.y, CHART.w, CHART.h);
@@ -947,6 +978,13 @@ function drawChart(ctx, state) {
   // the camera transform, so the sector pans beneath the fixed chart frame.
   // A staged panorama (v4.9) trades the camera for the whole-sector fit:
   // the same world, the same drawing, one scale that holds all of it.
+  // A staged orbital chart (v4.10) leaves world space entirely: its field
+  // is drawn in screen space by drawOrbitalField, and the screen-space
+  // furniture below — wind chip, callouts, ring tags, the banner — is
+  // shared, reading positions through worldToScreen's orbital branch.
+  if (orb) {
+    drawOrbitalField(ctx, state);
+  } else {
   ctx.save();
   if (pano) {
     ctx.translate(pano.ox, pano.oy);
@@ -1299,6 +1337,7 @@ function drawChart(ctx, state) {
   drawStorm(ctx, state);
 
   ctx.restore(); // ---- back to screen space; the clip still holds ----
+  }
 
   // The wind instrument (v4.4): the direction arrow and its name ride
   // inside a glass chip seated in the chart's bottom-left corner — an
@@ -1319,6 +1358,7 @@ function drawChart(ctx, state) {
   ctx.restore();
 
   // Callout cards on the 3 nearest sites — staggered so they never overlap.
+  const ship = state.ship;
   const near = state.sector.sites
     .filter((s) => s.id !== state.selected && !s.swallowed)
     .map((s) => ({ s, d: Math.hypot(s.x - ship.x, s.y - ship.y) }))
@@ -1330,7 +1370,7 @@ function drawChart(ctx, state) {
     // A world beyond the current view gets the edge arrow, not a callout.
     if (sx < CHART.x - 30 || sx > CHART.x + CHART.w + 30 || sy < CHART.y - 30 || sy > CHART.y + CHART.h + 30) continue;
     const cw = 168;
-    const sr = pano ? s.radius * pano.s : s.radius; // the disc's screen radius
+    const sr = pano ? s.radius * pano.s : orb ? orbSiteR(state, s) : s.radius; // the disc's screen radius
     let cx = Math.min(Math.max(sx - cw / 2, CHART.x + 202), CHART.x + CHART.w - cw - 202);
     let cy = sy - sr - 58;
     if (cy < CHART.y + 4) cy = sy + sr + 8;
@@ -1338,12 +1378,15 @@ function drawChart(ctx, state) {
     // A callout is furniture too, and sits under the banner and the card:
     // a card they slice is the same defect. Try the staggered spots in
     // order; a callout with no clean spot is not drawn.
+    // On the orbital chart a world's own name plate does not block its
+    // callout (v4.10): the plate takes the world's side, the callout its
+    // sky or its ground, and the two ride together as they did on the atlas.
     const blocked = () => overlaps()
-      || furnitureRects(state).some((r) => rectsHit({ x: cx, y: cy, w: cw, h: 50 }, r));
+      || furnitureRects(state).some((r) => !(orb && r.siteId === s.id) && rectsHit({ x: cx, y: cy, w: cw, h: 50 }, r));
     if (blocked()) cy = sy + sr + 8;
     if (blocked()) cy = Math.min(sy - sr - 58 + 56, CHART.y + CHART.h - 54);
-    if (blocked() && pano) cy = sy + sr + 64; // the atlas has room below its worlds
-    if (blocked() && pano) cy = sy - sr - 114; // or above, clear of the banner
+    if (blocked() && (pano || orb)) cy = sy + sr + 64; // the wide field has room below its worlds
+    if (blocked() && (pano || orb)) cy = sy - sr - 114; // or above, clear of the banner
     if (blocked()) continue;
     placed.push({ x: cx, y: cy, w: cw, h: 50 });
     labelGlass(ctx, cx, cy, cw, 50, PALETTE.gold);
@@ -1372,6 +1415,518 @@ function drawChart(ctx, state) {
   text(ctx, 'THE KESTREL SURVEY', CHART.x + CHART.w / 2, titleCy + 16, SANS(8), PALETTE.road, 'center');
 }
 
+// ---- the orbital chart (v4.10) -------------------------------------------------
+// The sector as an orbital system (Cio's word, 7 Dec, over the reference
+// chart): the worlds ride concentric rings around the home star — THE
+// FIRST LIGHT, the Kestrel's anchor — each main world a painted planet
+// with a name plate and one line of its own truth, the minor worlds as
+// small painted discs on their bands, a legend and a sector overview in
+// the field's corners, and the Gate standing on the outer ring in its
+// portal light. Angle and ring are the true geography's; only the radius
+// is re-banded so the whole system fits one field (camera.js). Screen
+// space throughout: the chart's glass furniture — wind chip, callouts,
+// ring tags, banner — rides over it unchanged.
+function orbMainSet(state) {
+  const ship = state.ship;
+  const set = new Set(state.sector.sites
+    .filter((s) => !s.swallowed)
+    .map((s) => ({ s, d: Math.hypot(s.x - ship.x, s.y - ship.y) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 4)
+    .map((e) => e.s.id));
+  const cradle = state.sector.sites.find((s) => s.type === 'cradle');
+  if (cradle) set.add(cradle.id);
+  if (state.selected != null) set.add(state.selected);
+  return set;
+}
+
+function orbSiteR(state, site) {
+  if (state.__orbMain && state.__orbMain.has(site.id)) {
+    return site.type === 'cradle' ? 46 : 30 + (site.radius - 48) * 0.4;
+  }
+  return 11;
+}
+
+function drawOrbitalField(ctx, state) {
+  const F = { x: CHART.x + 190, y: CHART.y, w: CHART.w - 380, h: CHART.h };
+  // The painted deep: the sector nebula laid over the field, pigment
+  // banks in the vista's hand, and the one sun's grade — warm at the
+  // west rim, indigo where the light gives out.
+  ctx.fillStyle = PALETTE.deep;
+  ctx.fillRect(F.x, F.y, F.w, F.h);
+  const neb = sprite('nebula');
+  if (neb) ctx.drawImage(neb, F.x, F.y, F.w, F.h);
+  puffs(ctx, F.x + 150, F.y + 110, 300, 401, ['rgba(122, 60, 200, 0.13)', 'rgba(64, 40, 140, 0.11)'], 7);
+  puffs(ctx, F.x + F.w - 140, F.y + F.h - 120, 320, 409, ['rgba(170, 40, 150, 0.11)', 'rgba(52, 30, 120, 0.11)'], 7);
+  puffs(ctx, F.x + F.w - 170, F.y + 90, 250, 419, ['rgba(255, 120, 50, 0.10)', 'rgba(40, 140, 255, 0.10)'], 6);
+  puffs(ctx, F.x + 190, F.y + F.h - 90, 260, 431, ['rgba(200, 90, 40, 0.08)', 'rgba(24, 40, 110, 0.10)'], 6);
+  puffs(ctx, F.x + 26, F.y + 26, 190, 443, ['rgba(3, 6, 22, 0.16)', 'rgba(6, 8, 30, 0.12)'], 5);
+  puffs(ctx, F.x + F.w - 26, F.y + F.h - 26, 200, 449, ['rgba(3, 6, 22, 0.15)', 'rgba(8, 8, 34, 0.11)'], 5);
+  const grade = ctx.createLinearGradient(F.x, 0, F.x + F.w, 0);
+  grade.addColorStop(0, 'rgba(255, 150, 50, 0.10)');
+  grade.addColorStop(0.45, 'rgba(255, 150, 50, 0)');
+  grade.addColorStop(0.78, 'rgba(16, 6, 44, 0.08)');
+  grade.addColorStop(1, 'rgba(16, 6, 44, 0.17)');
+  ctx.fillStyle = grade;
+  ctx.fillRect(F.x, F.y, F.w, F.h);
+  // Stars, seeded so the frame is stable from render to render.
+  ctx.save();
+  for (let i = 0; i < 80; i += 1) {
+    const sx = F.x + hs(i * 1.37) * F.w;
+    const sy = F.y + hs(i * 2.91) * F.h;
+    ctx.globalAlpha = 0.25 + 0.35 * hs(i * 0.77);
+    ctx.fillStyle = i % 7 === 0 ? PALETTE.gold : PALETTE.pale;
+    ctx.fillRect(sx, sy, i % 11 === 0 ? 2.4 : 1.4, i % 11 === 0 ? 2.4 : 1.4);
+  }
+  ctx.restore();
+  // The storm's mist on the west rim: the front stands at the sector's
+  // edge (the bottom bar carries its words) — a violet breath against
+  // the field's left edge, and its rim light.
+  const sm = ctx.createLinearGradient(F.x, 0, F.x + 120, 0);
+  sm.addColorStop(0, 'rgba(40, 20, 80, 0.42)');
+  sm.addColorStop(1, 'rgba(40, 20, 80, 0)');
+  ctx.fillStyle = sm;
+  ctx.fillRect(F.x, F.y, 120, F.h);
+  ctx.strokeStyle = 'rgba(168, 128, 235, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(F.x + 3, F.y + 10); ctx.lineTo(F.x + 3, F.y + F.h - 10); ctx.stroke();
+
+  // Positions: every site on its ring, nudged along the ring until its
+  // disc clears the furniture — wholly in the open, never sliced.
+  state.__orbMain = orbMainSet(state);
+  const keep = [bannerRect(), windChipRect(), legendRect(), overviewRect(), starRect(), corePlateRect()];
+  if (state.card) keep.push(cardRect());
+  const pos = new Map();
+  const origin = state.sector.origin;
+  const seat = (site, extra) => {
+    let a = Math.atan2(site.y - origin.y, site.x - origin.x);
+    let p = orbitalSitePoint(state, site, a);
+    const r = orbSiteR(state, site);
+    for (let k = 0; k < 120; k += 1) {
+      const box = { x: p[0] - r - 3, y: p[1] - r - 3, w: (r + 3) * 2, h: (r + 3) * 2 };
+      if (!keep.some((rc) => rectsHit(box, rc)) && !extra.some((rc) => rectsHit(box, rc))) break;
+      a += 0.055;
+      p = orbitalSitePoint(state, site, a);
+    }
+    pos.set(site.id, { x: p[0], y: p[1] });
+  };
+  // The mains claim their seats in the run's own order of honour — the
+  // selected world first, on its true bearing, then the Gate, then the
+  // rest — each keeping clear of the mains already seated, since two
+  // worlds on one bearing would otherwise share a seat; the minor
+  // worlds then keep clear of the mains' discs as well as of the
+  // furniture.
+  const mainBoxes = [];
+  const seatMain = (site) => {
+    seat(site, mainBoxes);
+    const p = pos.get(site.id);
+    const r = orbSiteR(state, site);
+    mainBoxes.push({ x: p.x - r - 4, y: p.y - r - 4, w: (r + 4) * 2, h: (r + 4) * 2 });
+  };
+  const mainsOrdered = state.sector.sites.filter((s) => state.__orbMain.has(s.id));
+  const selSite = mainsOrdered.find((s) => s.id === state.selected);
+  const cradleSite = mainsOrdered.find((s) => s.type === 'cradle');
+  if (selSite) seatMain(selSite);
+  if (cradleSite && cradleSite !== selSite) seatMain(cradleSite);
+  for (const site of mainsOrdered) {
+    if (site === selSite || site === cradleSite) continue;
+    seatMain(site);
+  }
+  for (const site of state.sector.sites) {
+    if (state.__orbMain.has(site.id)) continue;
+    seat(site, mainBoxes);
+  }
+  state.__orbPos = pos;
+
+  // The rings: each band's outer circle lit, its inner edge faint —
+  // the Gate's ring carries the gold.
+  for (let n = 0; n < 4; n += 1) {
+    const [b0, b1] = ORB.bands[n];
+    ctx.strokeStyle = 'rgba(140, 210, 255, 0.10)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(ORB.cx, ORB.cy, b0, b0 * ORB.squash, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = n === 3 ? 'rgba(245, 198, 29, 0.38)' : 'rgba(140, 210, 255, 0.30)';
+    ctx.lineWidth = n === 3 ? 1.6 : 1.2;
+    ctx.beginPath(); ctx.ellipse(ORB.cx, ORB.cy, b1, b1 * ORB.squash, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  // The visited route, running world to world as it was flown.
+  const visited = state.sector.sites.filter((s) => s.landed);
+  if (visited.length > 1) {
+    ctx.strokeStyle = 'rgba(46, 143, 232, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    visited.forEach((s, i) => {
+      const p = pos.get(s.id);
+      if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // The home star: halo, glow and a burning heart, with her name on a
+  // banner plate beneath — every ring is measured from her light.
+  const pulse = 0.8 + 0.2 * Math.sin(state.time * 1.8);
+  let cg = ctx.createRadialGradient(ORB.cx, ORB.cy, 6, ORB.cx, ORB.cy, 128);
+  cg.addColorStop(0, `rgba(255, 190, 90, ${0.40 * pulse})`);
+  cg.addColorStop(0.5, `rgba(255, 140, 50, ${0.14 * pulse})`);
+  cg.addColorStop(1, 'rgba(255, 140, 50, 0)');
+  ctx.fillStyle = cg;
+  ctx.beginPath(); ctx.arc(ORB.cx, ORB.cy, 128, 0, Math.PI * 2); ctx.fill();
+  cg = ctx.createRadialGradient(ORB.cx - 8, ORB.cy - 8, 2, ORB.cx, ORB.cy, 34);
+  cg.addColorStop(0, '#FFF7E0');
+  cg.addColorStop(0.45, '#FFD98A');
+  cg.addColorStop(0.8, '#FF9A3C');
+  cg.addColorStop(1, 'rgba(255, 122, 30, 0.55)');
+  ctx.fillStyle = cg;
+  ctx.beginPath(); ctx.arc(ORB.cx, ORB.cy, 34, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 214, 150, 0.65)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.arc(ORB.cx, ORB.cy, 41 + Math.sin(state.time * 2) * 1.5, 0, Math.PI * 2); ctx.stroke();
+  bannerPlate(ctx, ORB.cx, ORB.cy + 90, 252, 46, PALETTE.gold);
+  text(ctx, 'THE FIRST LIGHT', ORB.cx, ORB.cy + 92, FONT(14), PALETTE.gold, 'center');
+  text(ctx, "THE KESTREL'S HOME STAR", ORB.cx, ORB.cy + 106, SANS(8), PALETTE.road, 'center');
+
+  // Sites: minor worlds first, then the Kestrel at the selected world's
+  // shoulder, then the mains with their plates.
+  const mains = state.sector.sites.filter((s) => state.__orbMain.has(s.id));
+  const minors = state.sector.sites.filter((s) => !state.__orbMain.has(s.id));
+  for (const site of minors) drawOrbSite(ctx, state, site, pos.get(site.id), false);
+  const sel = state.sector.sites.find((s) => s.id === state.selected);
+  if (sel && pos.get(sel.id)) {
+    const sp = pos.get(sel.id);
+    const sr2 = orbSiteR(state, sel);
+    drawSprite(ctx, 'kestrel', sp.x - sr2 - 16, sp.y - sr2 - 12, 44, -0.5);
+  }
+  for (const site of mains) drawOrbSite(ctx, state, site, pos.get(site.id), true);
+  drawOrbPlates(ctx, state, mains, pos);
+
+  // An answered scan ring on the staged site, in screen measure.
+  if (state.shotRing) {
+    const host = state.sector.sites.find((s) => s.x === state.shotRing.x && s.y === state.shotRing.y);
+    const hp = host ? pos.get(host.id) : null;
+    if (hp) {
+      const pulse2 = 6 + Math.sin(state.time * 2.5) * 3;
+      const hr = orbSiteR(state, host) + 14 + pulse2;
+      ctx.strokeStyle = 'rgba(18, 181, 229, 0.9)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(hp.x, hp.y, hr, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(217, 242, 251, 0.5)';
+      ctx.beginPath(); ctx.arc(hp.x, hp.y, hr - 10, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+
+  drawOrbitalLegend(ctx, state);
+  drawOrbitalOverview(ctx, state);
+}
+
+function drawOrbSite(ctx, state, site, p, main) {
+  const R = orbSiteR(state, site);
+  if (site.swallowed) {
+    ctx.save();
+    ctx.globalAlpha = 0.28;
+    drawSprite(ctx, siteSpriteKey(site), p.x, p.y, R * 2.1, 0);
+    ctx.restore();
+    ctx.fillStyle = 'rgba(4, 10, 24, 0.45)';
+    ctx.beginPath(); ctx.arc(p.x, p.y, R * 1.05, 0, Math.PI * 2); ctx.fill();
+    reg(state, 'site', p.x - R - 6, p.y - R - 6, (R + 6) * 2, (R + 6) * 2, { siteId: site.id });
+    return;
+  }
+  if (site.type === 'cradle') {
+    const pulse = 0.75 + 0.25 * Math.sin(state.time * 2.2);
+    const hg = ctx.createRadialGradient(p.x, p.y, R * 0.5, p.x, p.y, R * 2.7);
+    hg.addColorStop(0, `rgba(40, 150, 255, ${0.42 * pulse})`);
+    hg.addColorStop(0.6, `rgba(30, 110, 255, ${0.16 * pulse})`);
+    hg.addColorStop(1, 'rgba(30, 110, 255, 0)');
+    ctx.fillStyle = hg;
+    ctx.beginPath(); ctx.arc(p.x, p.y, R * 2.7, 0, Math.PI * 2); ctx.fill();
+    ctx.save();
+    ctx.strokeStyle = 'rgba(80, 190, 255, 0.9)';
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([16, 11]);
+    ctx.lineDashOffset = -state.time * 34;
+    ctx.beginPath(); ctx.arc(p.x, p.y, R + 15, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(245, 198, 29, 0.65)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([7, 13]);
+    ctx.lineDashOffset = state.time * 22;
+    ctx.beginPath(); ctx.arc(p.x, p.y, R + 23, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+  const selected = state.selected === site.id;
+  if (selected || site.type === 'cradle') {
+    ctx.strokeStyle = site.type === 'cradle' ? PALETTE.gold : PALETTE.cyan;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(p.x, p.y, R + 8 + Math.sin(state.time * 2) * 1.5, 0, Math.PI * 2); ctx.stroke();
+  }
+  if (site.scanned) {
+    const rot = PLANET_TYPES.includes(site.type) ? state.time * (Math.PI * 2 / 140) * (site.id % 2 ? 1 : -1) : 0;
+    seatShadow(ctx, p.x, p.y, R * 1.04);
+    drawSprite(ctx, siteSpriteKey(site), p.x, p.y, R * 2.1, rot);
+    seatShade(ctx, p.x, p.y, R * 1.02);
+  } else {
+    drawVeiled(ctx, site, p.x, p.y, R);
+  }
+  if (site.landed) {
+    ctx.fillStyle = PALETTE.green;
+    ctx.beginPath(); ctx.arc(p.x + R - 3, p.y - R + 3, main ? 7 : 5, 0, Math.PI * 2); ctx.fill();
+    text(ctx, '✓', p.x + R - 3, p.y - R + (main ? 6.5 : 5), SANS(main ? 10 : 8), '#041A38', 'center');
+  }
+  const hz = hazardActive(state, site);
+  if (hz) {
+    ctx.fillStyle = '#B03024';
+    ctx.beginPath(); ctx.arc(p.x - R + 3, p.y - R + 3, main ? 8 : 6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#FFD9D4';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    text(ctx, '!', p.x - R + 3, p.y - R + (main ? 6.5 : 5), SANS(main ? 10 : 8), '#FFFFFF', 'center');
+  }
+  reg(state, 'site', p.x - R - 6, p.y - R - 6, (R + 6) * 2, (R + 6) * 2, { siteId: site.id });
+}
+
+function drawOrbPlates(ctx, state, mains, pos) {
+  const keep = [bannerRect(), windChipRect(), legendRect(), overviewRect(), starRect(), corePlateRect()];
+  if (state.card) keep.push(cardRect());
+  const placed = [];
+  const plates = [];
+  // The Gate's plate first — the run's end claims its ground before the rest.
+  const order = [...mains].sort((a, b) => (b.type === 'cradle' ? 1 : 0) - (a.type === 'cradle' ? 1 : 0));
+  for (const site of order) {
+    const p = pos.get(site.id);
+    const R = orbSiteR(state, site);
+    const hz = hazardActive(state, site);
+    let lines;
+    if (site.type === 'cradle') {
+      lines = [
+        { t: 'THE CRADLE', f: SANS(12), c: PALETTE.gold },
+        { t: '— THE GATE — THE WAY HOME', f: SANS(9), c: PALETTE.cyan },
+        { t: `OPENS AT ${ECON.targetDiscoveries} DISCOVERIES · ${discoveryCount(state)} FILED`, f: SANS(9), c: PALETTE.pale },
+      ];
+    } else if (!site.scanned) {
+      lines = [
+        { t: site.name, f: SANS(12), c: state.selected === site.id ? PALETTE.gold : PALETTE.cream },
+        { t: 'UNSCANNED — SCAN TO REVEAL', f: SANS(9), c: PALETTE.pale },
+      ];
+    } else {
+      // The plate's truth in two breaths — what the world is and pays,
+      // and, when the day's hazard hangs over it, the hazard on its own
+      // line, so a crowded plate stays narrow enough to seat.
+      lines = [
+        { t: site.name, f: SANS(12), c: state.selected === site.id ? PALETTE.gold : PALETTE.cream },
+        { t: `${site.label} · +${site.value * (site.mult || 1)} SCIENCE${site.landed ? ' · SURVEYED ✓' : ''}`, f: SANS(9), c: PALETTE.pale },
+      ];
+      if (hz) lines.push({ t: `⚠ ${hz.short} ${GRADE_ROMAN[hz.grade - 1]} — BITES TODAY`, f: SANS(9), c: PALETTE.red });
+    }
+    let w = 0;
+    for (const ln of lines) { ctx.font = ln.f; w = Math.max(w, ctx.measureText(ln.t).width); }
+    w = Math.min(252, Math.ceil(w) + 20);
+    const h = lines.length * 15 + 13;
+    const dx = p.x - ORB.cx, dy = (p.y - ORB.cy) / ORB.squash;
+    const sx = dx >= 0 ? 1 : -1, sy = dy >= 0 ? 1 : -1;
+    const cands = [
+      { x: sx > 0 ? p.x + R + 12 : p.x - R - 12 - w, y: p.y - h / 2 },
+      { x: p.x - w / 2, y: sy > 0 ? p.y + R + 12 : p.y - R - 12 - h },
+      { x: sx > 0 ? p.x - R - 12 - w : p.x + R + 12, y: p.y - h / 2 },
+      { x: p.x - w / 2, y: sy > 0 ? p.y - R - 12 - h : p.y + R + 12 },
+      { x: sx > 0 ? p.x + R + 12 : p.x - R - 12 - w, y: p.y - R - 12 - h },
+      { x: sx > 0 ? p.x + R + 12 : p.x - R - 12 - w, y: p.y + R + 12 },
+      { x: p.x + R + 12, y: sy > 0 ? p.y + R + 12 : p.y - R - 12 - h },
+      { x: p.x - R - 12 - w, y: sy > 0 ? p.y + R + 12 : p.y - R - 12 - h },
+    ];
+    const discs = mains.filter((m) => m.id !== site.id)
+      .map((m) => { const q = pos.get(m.id); const mr = orbSiteR(state, m); return { x: q.x - mr - 4, y: q.y - mr - 4, w: (mr + 4) * 2, h: (mr + 4) * 2 }; });
+    const inField = (b) => b.x >= CHART.x + 196 && b.x + b.w <= CHART.x + CHART.w - 196
+      && b.y >= CHART.y + 2 && b.y + b.h <= CHART.y + CHART.h - 2;
+    let spot = null;
+    for (const strict of [true, false]) {
+      for (const c of cands) {
+        const b = { x: c.x, y: c.y, w, h };
+        if (!inField(b)) continue;
+        // A two-pixel grace on every check: a graze under the glass
+        // edge is invisible; a sliced plate is not.
+        const hit = (r) => rectsHit({ x: b.x + 2, y: b.y + 2, w: b.w - 4, h: b.h - 4 }, r);
+        if (placed.some(hit)) continue;
+        if (discs.some(hit)) continue;
+        if (strict && keep.some(hit)) continue;
+        // Even at the last resort the star and her plate are sacred:
+        // a name plate may cross the halo, never the sun herself.
+        if (!strict && [bannerRect(), starRect(), corePlateRect(), ...(state.card ? [cardRect()] : [])].some(hit)) continue;
+        spot = b;
+        break;
+      }
+      if (spot) break;
+    }
+    if (!spot) {
+      // Last resort: the name alone, seated just clear of the disc.
+      ctx.font = SANS(12);
+      const nw = Math.min(252, Math.ceil(ctx.measureText(lines[0].t).width) + 20);
+      const b = { x: Math.max(CHART.x + 196, Math.min(CHART.x + CHART.w - 196 - nw, p.x - nw / 2)), y: p.y - R - 30, w: nw, h: 24 };
+      if (b.y < CHART.y + 2) b.y = p.y + R + 6;
+      spot = b;
+      lines = [lines[0]];
+    }
+    const hh = lines.length * 15 + 13;
+    spot.h = hh;
+    spot.siteId = site.id;
+    labelGlass(ctx, spot.x, spot.y, spot.w, hh, site.type === 'cradle' || state.selected === site.id ? PALETTE.gold : PALETTE.glassSoft);
+    // The leader: a short lit thread from the world's rim to its plate.
+    const pcx = spot.x + spot.w / 2, pcy = spot.y + hh / 2;
+    const ux = pcx - p.x, uy = pcy - p.y;
+    const ul = Math.max(1, Math.hypot(ux, uy));
+    ctx.strokeStyle = 'rgba(140, 220, 255, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(p.x + (ux / ul) * (R + 2), p.y + (uy / ul) * (R + 2));
+    ctx.lineTo(p.x + (ux / ul) * (ul - 2), p.y + (uy / ul) * (ul - 2));
+    ctx.stroke();
+    lines.forEach((ln, i) => text(ctx, ln.t, spot.x + 10, spot.y + 17 + i * 15, ln.f, ln.c));
+    placed.push(spot);
+    plates.push(spot);
+  }
+  state.__orbPlates = plates;
+}
+
+function drawOrbitalLegend(ctx, state) {
+  const r = legendRect();
+  glass(ctx, r.x, r.y, r.w, r.h, PALETTE.glassSoft, 10);
+  text(ctx, 'LEGEND', r.x + 12, r.y + 20, SANS(11), PALETTE.gold);
+  const rows = [
+    ['ship', 'YOUR SHIP — THE KESTREL'],
+    ['terran', 'WORLD'],
+    ['relic', 'STATION'],
+    ['veiled', 'VEILED — UNSCANNED'],
+    ['cradle', 'THE GATE'],
+    ['hazard', 'HAZARD — BITES TODAY'],
+    ['surveyed', 'SURVEYED'],
+  ];
+  rows.forEach(([kind, label], i) => {
+    const cy = r.y + 40 + i * 17;
+    const ix = r.x + 20;
+    if (kind === 'ship') drawSprite(ctx, 'kestrel', ix, cy, 24, 0);
+    else if (kind === 'hazard') {
+      ctx.fillStyle = '#B03024';
+      ctx.beginPath(); ctx.arc(ix, cy, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#FFD9D4'; ctx.lineWidth = 1; ctx.stroke();
+      text(ctx, '!', ix, cy + 3, SANS(9), '#FFFFFF', 'center');
+    } else if (kind === 'surveyed') {
+      ctx.fillStyle = PALETTE.green;
+      ctx.beginPath(); ctx.arc(ix, cy, 7, 0, Math.PI * 2); ctx.fill();
+      text(ctx, '✓', ix, cy + 3, SANS(9), '#041A38', 'center');
+    } else if (kind === 'veiled') drawSprite(ctx, 'veiled1', ix, cy, 22, 0);
+    else drawSprite(ctx, kind, ix, cy, 22, 0);
+    text(ctx, label, r.x + 38, cy + 3.5, SANS(8.5), PALETTE.pale);
+  });
+}
+
+function drawOrbitalOverview(ctx, state) {
+  const r = overviewRect();
+  glass(ctx, r.x, r.y, r.w, r.h, PALETTE.glassSoft, 10);
+  text(ctx, 'SECTOR OVERVIEW', r.x + 12, r.y + 20, SANS(11), PALETTE.gold);
+  // The system in miniature: three rings and a heart, at the panel's right.
+  const gx = r.x + r.w - 32, gy = r.y + 36;
+  for (const rr of [17, 11.5, 6]) {
+    ctx.strokeStyle = 'rgba(140, 210, 255, 0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(gx, gy, rr, rr * ORB.squash, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.fillStyle = PALETTE.gold;
+  ctx.beginPath(); ctx.arc(gx, gy, 2.4, 0, Math.PI * 2); ctx.fill();
+  let hz = 0;
+  for (const s of state.sector.sites) if (hazardActive(state, s)) hz += 1;
+  const rows = [
+    `${state.sector.sites.length} SITES · ${TOTAL_ZONES} ZONES`,
+    `DISCOVERIES ${discoveryCount(state)} / ${ECON.targetDiscoveries}`,
+    `HAZARDS TODAY ${hz}`,
+    `${sitesStanding(state.sector)} / ${state.sector.sites.length} STAND · DAY ${state.day}`,
+  ];
+  rows.forEach((t, i) => text(ctx, t, r.x + 12, r.y + 50 + i * 19, SANS(10), i === 2 && hz > 0 ? PALETTE.red : PALETTE.pale));
+}
+
+// ---- HUD: the orbital pills (v4.10) --------------------------------------------
+// The chart frame's numbers in the reference chart's dress: rounded pills
+// with an icon apiece — the same six instruments, the same numbers, the
+// same seats as the chip row they replace on this frame only.
+function pill(ctx, x, y, w, h, edge = PALETTE.glassEdge) {
+  ctx.save();
+  ctx.shadowColor = 'rgba(2, 6, 24, 0.5)';
+  ctx.shadowBlur = 7;
+  ctx.shadowOffsetY = 2;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, h / 2);
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, 'rgba(17, 60, 114, 0.92)');
+  g.addColorStop(1, 'rgba(3, 17, 38, 0.94)');
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, h / 2);
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(140, 220, 255, 0.10)';
+  ctx.beginPath();
+  ctx.roundRect(x + 6, y + 2, w - 12, 3, 1.5);
+  ctx.fill();
+}
+
+function drawHudPills(ctx, state) {
+  const py = 10, ph = 36;
+  const mid = py + ph / 2 + 5;
+  const icy = py + ph / 2;
+  // SCIENCE — the crystal count.
+  let px = 12;
+  pill(ctx, px, py, 148, ph);
+  iconCrystal(ctx, px + 17, icy, 12);
+  text(ctx, 'SCIENCE', px + 32, mid, SANS(10), PALETTE.road);
+  text(ctx, `${state.science}`, px + 134, mid, SANS(15), PALETTE.cream, 'right');
+  // FUEL — the percentage, and the segmented bar that carries it.
+  px = 168;
+  pill(ctx, px, py, 196, ph);
+  const frac = Math.max(0, state.fuel / state.fuelCap);
+  iconCanister(ctx, px + 17, icy, 15);
+  text(ctx, 'FUEL', px + 32, mid, SANS(10), PALETTE.road);
+  ctx.fillStyle = '#041A38';
+  ctx.fillRect(px + 66, py + 15, 66, 6);
+  const segBase = frac < 0.2 ? ['#FF9A8A', PALETTE.red, '#A82318'] : frac < 0.45 ? ['#FFE066', PALETTE.gold, '#9A7410'] : ['#B6F29A', PALETTE.green, '#3E7D24'];
+  const segN = 8; const segGap = 1.5;
+  const segW = (66 - segGap * (segN - 1)) / segN;
+  const segLit = Math.round(frac * segN);
+  for (let i = 0; i < segLit; i += 1) {
+    const seg = ctx.createLinearGradient(0, py + 15, 0, py + 21);
+    seg.addColorStop(0, segBase[0]);
+    seg.addColorStop(0.45, segBase[1]);
+    seg.addColorStop(1, segBase[2]);
+    ctx.fillStyle = seg;
+    ctx.fillRect(px + 66 + i * (segW + segGap), py + 15.5, segW, 5);
+  }
+  ctx.strokeStyle = PALETTE.glassSoft;
+  ctx.strokeRect(px + 66.5, py + 15.5, 65, 5);
+  text(ctx, `${Math.floor(frac * 100)}%`, px + 182, mid, SANS(15), frac < 0.2 ? PALETTE.red : PALETTE.cream, 'right');
+  // DAY — the count against the limit.
+  px = 372;
+  pill(ctx, px, py, 128, ph);
+  iconSun(ctx, px + 17, icy, 13);
+  text(ctx, 'DAY', px + 32, mid, SANS(10), PALETTE.road);
+  text(ctx, `${state.day} / ${ECON.dayLimit}`, px + 114, mid, SANS(15), state.day > ECON.dayLimit - 7 ? PALETTE.red : PALETTE.cream, 'right');
+  // SCORE — the survey's running grade.
+  px = 508;
+  pill(ctx, px, py, 140, ph);
+  iconTarget(ctx, px + 17, icy, 13);
+  text(ctx, 'SCORE', px + 32, mid, SANS(10), PALETTE.road);
+  text(ctx, `${finalScore(state)}`, px + 126, mid, SANS(15), PALETTE.cream, 'right');
+  // ATLAS — the collection, counted; the pill opens the matrix.
+  px = 656;
+  pill(ctx, px, py, 196, ph, PALETTE.gold);
+  iconGrid(ctx, px + 17, icy, 11);
+  text(ctx, 'THE ATLAS', px + 32, mid, SANS(10), PALETTE.road);
+  text(ctx, `${kindsMet(state)} / ${TOTAL_KINDS} MET`, px + 182, mid, SANS(13), PALETTE.gold, 'right');
+  reg(state, 'atlas', px, py, 196, ph);
+  // MENU — one small key at the right edge.
+  button(ctx, state, 'menu', 1192, py, 76, ph, 'MENU', { small: true });
+}
+
 // ---- edge arrows -------------------------------------------------------------
 // The world is wider than the view: when the selected site or THE GATE lies
 // off-screen, a pulsing chevron rides the chart's rim pointing the way, with
@@ -1392,7 +1947,7 @@ function drawEdgeArrows(ctx, state) {
     // A target the furniture covers is as lost as one off-screen: the
     // arrow speaks for it (v4.3). In the panorama every target is on the
     // field by construction, so the arrow simply stands down.
-    if (inView && (state.panorama || !siteOccluded(ctx, state, t.site))) continue;
+    if (inView && (state.panorama || state.orbital || !siteOccluded(ctx, state, t.site))) continue;
     const ang = Math.atan2(sy - cyp, sx - cxp);
     // The rim inside the floating rails: an arrow under the glass is lost.
     // The top clamp clears the sector banner, which rides the chart's top
@@ -1597,6 +2152,11 @@ function drawRightPanel(ctx, state) {
       } else if (hzAct) {
         text(ctx, '⚠', px + 10, ry, SANS(11), PALETTE.red);
         text(ctx, `${hzAct.short} ${GRADE_ROMAN[hzAct.grade - 1]} — ${hzAct.blurb}`, px + 30, ry, SANS(9), PALETTE.red);
+      } else if (state.orbital) {
+        // The orbital frame's target card carries the run's end on its
+        // face too (v4.10): what the Gate asks — the win's own number.
+        text(ctx, '◎', px + 10, ry, SANS(11), PALETTE.cyan);
+        text(ctx, `GATE OPENS · ${ECON.targetDiscoveries} FINDS`, px + 30, ry, SANS(9), PALETTE.pale);
       }
     }
     // The gold verb: dock when in range, jump when not, nothing when gone.
@@ -2713,7 +3273,7 @@ export function drawGame(ctx, state) {
   drawChart(ctx, state);
   drawLeftPanel(ctx, state);
   drawRightPanel(ctx, state);
-  drawHud(ctx, state);
+  if (state.orbital) drawHudPills(ctx, state); else drawHud(ctx, state);
   drawShop(ctx, state);
   drawDiscoveryCard(ctx, state);
   if (state.showAtlas) drawAtlasPanel(ctx, state);

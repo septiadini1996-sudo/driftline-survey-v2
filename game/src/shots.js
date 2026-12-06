@@ -520,17 +520,12 @@ export function stageShot(state, name) {
     state.day = 9;
     state.sector.windDay = 3;
     stormRefresh(state); // the staged day is the storm's day too
-    // v4.9 (Cio's word, 7 Dec): this frame is the whole universe at
-    // once — the panorama. The entire WORLD fitted between the chart's
-    // rails at one scale, so all 144 sites stand on one painted field;
-    // the survey above is untouched, every number the frame already
-    // carried rides over the atlas unchanged.
-    const ps = Math.min((CHART.w - 396) / WORLD.w, (CHART.h - 16) / WORLD.h);
-    state.panorama = {
-      s: ps,
-      ox: CHART.x + 198 + (CHART.w - 396 - (WORLD.w - WORLD.x) * ps) / 2,
-      oy: CHART.y + 8 + (CHART.h - 16 - (WORLD.h - WORLD.y) * ps) / 2,
-    };
+    // v4.10 (Cio's word, 7 Dec): this frame is the sector as an orbital
+    // chart — the worlds on concentric rings around the home star, in
+    // the manner of the reference chart. The survey above is untouched:
+    // every number the frame already carried rides over the system
+    // unchanged; only the geography's projection changes.
+    state.orbital = true;
     return;
   }
   if (name === 'atlas') {

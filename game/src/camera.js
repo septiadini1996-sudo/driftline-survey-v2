@@ -22,10 +22,70 @@ export function snapCamera(state) {
   state.camera = makeCamera(state.ship.x, state.ship.y);
 }
 
+// ---- the orbital chart (v4.10) -------------------------------------------------
+// A staged chart frame may ask for the sector drawn as an orbital system:
+// every world on a concentric ring around the home star — angle and ring
+// kept from the true geography, radius re-banded so the whole system fits
+// one field. Pure geometry: nothing in the game reads a position back
+// from it, so no rule, number or save can move.
+export const ORB = {
+  cx: 640, cy: 405, squash: 0.78,
+  bands: [[86, 146], [146, 208], [208, 272], [272, 336]],
+};
+
+/** A world point's orbital seat at an explicit angle (the nudge pass turns it). */
+export function orbitalPointAt(state, wx, wy, angle) {
+  const o = state.sector.origin;
+  const d = Math.hypot(wx - o.x, wy - o.y);
+  const edges = state.sector.rings.map((r) => r.r - 58);
+  let band = edges.findIndex((e) => d <= e);
+  if (band < 0) band = 3;
+  const lo = band === 0 ? 0 : edges[band - 1];
+  const frac = Math.max(0.05, Math.min(0.95, (d - lo) / Math.max(1, edges[band] - lo)));
+  const [b0, b1] = ORB.bands[band];
+  const rx = b0 + frac * (b1 - b0);
+  return [ORB.cx + Math.cos(angle) * rx, ORB.cy + Math.sin(angle) * rx * ORB.squash];
+}
+
+/** A world point's orbital seat, at its true bearing from the origin. */
+export function orbitalPoint(state, wx, wy) {
+  const o = state.sector.origin;
+  return orbitalPointAt(state, wx, wy, Math.atan2(wy - o.y, wx - o.x));
+}
+
+/** A site's orbital seat: its own ring is the band, its true distance the
+ * place within it. An explicit angle overrides the true bearing. */
+export function orbitalSitePoint(state, site, angle) {
+  const o = state.sector.origin;
+  const a = angle === undefined ? Math.atan2(site.y - o.y, site.x - o.x) : angle;
+  const d = Math.hypot(site.x - o.x, site.y - o.y);
+  const edges = state.sector.rings.map((r) => r.r - 58);
+  const band = Math.max(0, Math.min(3, site.ring - 1));
+  const lo = band === 0 ? 0 : edges[band - 1];
+  const frac = Math.max(0.05, Math.min(0.95, (d - lo) / Math.max(1, edges[band] - lo)));
+  const [b0, b1] = ORB.bands[band];
+  const rx = b0 + frac * (b1 - b0);
+  return [ORB.cx + Math.cos(a) * rx, ORB.cy + Math.sin(a) * rx * ORB.squash];
+}
+
 /** World -> screen (chart) coordinates under the state's camera. A staged
  * panorama frame (v4.9) carries its own whole-sector mapping instead:
  * the entire WORLD fitted between the chart's rails at one scale. */
 export function worldToScreen(state, wx, wy) {
+  if (state.orbital) {
+    // The orbital chart (v4.10): a site's drawn seat — nudged clear of
+    // the furniture by the field's own pass — is the seat every overlay
+    // reads; any other point takes the raw projection.
+    if (state.__orbPos) {
+      for (const s of state.sector.sites) {
+        if (s.x === wx && s.y === wy && state.__orbPos.has(s.id)) {
+          const p = state.__orbPos.get(s.id);
+          return [p.x, p.y];
+        }
+      }
+    }
+    return orbitalPoint(state, wx, wy);
+  }
   if (state.panorama) {
     return [state.panorama.ox + (wx - WORLD.x) * state.panorama.s,
       state.panorama.oy + (wy - WORLD.y) * state.panorama.s];
