@@ -44,6 +44,370 @@ function chip(ctx, x, y, w, h, cut = 12) {
   ctx.stroke();
 }
 
+/** A soft radial halo, centred, fading to nothing at r. */
+function halo(ctx, x, y, r, color) {
+  const g = ctx.createRadialGradient(x, y, 1, x, y, r);
+  g.addColorStop(0, color);
+  g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+}
+
+// ---- the painted instruments --------------------------------------------------
+// The HUD's icons, redrawn as instruments rather than glyphs (owner's
+// verdict, 6 Dec): every one keeps the flat drawing's centre and footprint
+// — the same chips, the same numbers — but inside its own bounds it now
+// carries what the painted world carries: gradient metal, facet planes,
+// bevels, ticks and a breath of glow. Code-drawn all through; no assets.
+
+/** The fuel gauge: a grooved track, a gold-to-flame arc with a lit tip,
+ *  an inside tick ring, a needle and a jewelled hub — inside r 24. */
+function drawFuelGauge(ctx, x, y, pct) {
+  const face = ctx.createRadialGradient(x - 5, y - 6, 3, x, y, 23.5);
+  face.addColorStop(0, 'rgba(30, 90, 150, 0.50)');
+  face.addColorStop(0.75, 'rgba(6, 28, 58, 0.55)');
+  face.addColorStop(1, 'rgba(2, 10, 26, 0.65)');
+  ctx.fillStyle = face;
+  ctx.beginPath(); ctx.arc(x, y, 23.5, 0, Math.PI * 2); ctx.fill();
+  // The groove the arc runs in.
+  ctx.strokeStyle = 'rgba(3, 12, 26, 0.9)';
+  ctx.lineWidth = 5.5;
+  ctx.beginPath(); ctx.arc(x, y, 19, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(140, 200, 245, 0.20)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(x, y, 21.6, Math.PI * 1.05, Math.PI * 1.55); ctx.stroke();
+  // The fuel arc itself, gold running to hero orange, its tip lit.
+  const a0 = -Math.PI / 2;
+  const a1 = a0 + (pct / 100) * Math.PI * 2;
+  const arc = ctx.createLinearGradient(x - 19, y - 19, x + 19, y + 19);
+  arc.addColorStop(0, '#FFE066');
+  arc.addColorStop(0.55, PALETTE.gold);
+  arc.addColorStop(1, '#F97A1E');
+  ctx.strokeStyle = arc;
+  ctx.lineWidth = 4.4;
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(x, y, 19, a0, a1); ctx.stroke();
+  ctx.lineCap = 'butt';
+  const tx = x + Math.cos(a1) * 19;
+  const ty = y + Math.sin(a1) * 19;
+  halo(ctx, tx, ty, 9, 'rgba(245, 198, 29, 0.45)');
+  ctx.fillStyle = '#FFF3D6';
+  ctx.beginPath(); ctx.arc(tx, ty, 2.2, 0, Math.PI * 2); ctx.fill();
+  // The inside tick ring: twelve ticks, the quarters longer.
+  for (let i = 0; i < 12; i += 1) {
+    const a = (i / 12) * Math.PI * 2;
+    const long = i % 3 === 0;
+    ctx.strokeStyle = long ? 'rgba(245, 198, 29, 0.85)' : 'rgba(217, 242, 251, 0.5)';
+    ctx.lineWidth = long ? 1.5 : 1;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(a) * (long ? 8 : 9.6), y + Math.sin(a) * (long ? 8 : 9.6));
+    ctx.lineTo(x + Math.cos(a) * 12.2, y + Math.sin(a) * 12.2);
+    ctx.stroke();
+  }
+  // The needle, pale and slim, and its jewelled hub.
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(a1);
+  ctx.fillStyle = 'rgba(217, 242, 251, 0.92)';
+  ctx.beginPath();
+  ctx.moveTo(14.5, 0); ctx.lineTo(-3.5, -2); ctx.lineTo(-3.5, 2);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+  const hub = ctx.createRadialGradient(x - 1.2, y - 1.2, 0.4, x, y, 4);
+  hub.addColorStop(0, '#FFF3D6');
+  hub.addColorStop(0.6, PALETTE.gold);
+  hub.addColorStop(1, '#9A7410');
+  ctx.fillStyle = hub;
+  ctx.beginPath(); ctx.arc(x, y, 3.8, 0, Math.PI * 2); ctx.fill();
+}
+
+/** The gate clock: a minted emblem — gold bezel, rivets, tick ring and
+ *  tapered hands telling the same time the flat lines told — inside r 15. */
+function drawGateClock(ctx, x, y) {
+  halo(ctx, x, y, 25, 'rgba(245, 198, 29, 0.15)');
+  const bez = ctx.createLinearGradient(x - 14, y - 14, x + 14, y + 14);
+  bez.addColorStop(0, '#FFE066');
+  bez.addColorStop(0.5, PALETTE.gold);
+  bez.addColorStop(1, '#8A6408');
+  ctx.fillStyle = bez;
+  ctx.beginPath(); ctx.arc(x, y, 14.5, 0, Math.PI * 2); ctx.fill();
+  const face = ctx.createRadialGradient(x - 3.5, y - 4, 1.5, x, y, 12);
+  face.addColorStop(0, '#14457E');
+  face.addColorStop(0.8, '#081F3E');
+  face.addColorStop(1, '#04142C');
+  ctx.fillStyle = face;
+  ctx.beginPath(); ctx.arc(x, y, 11.8, 0, Math.PI * 2); ctx.fill();
+  // Rivets at the bezel's diagonals.
+  ctx.fillStyle = 'rgba(60, 42, 4, 0.85)';
+  for (let i = 0; i < 4; i += 1) {
+    const a = Math.PI / 4 + (i * Math.PI) / 2;
+    ctx.beginPath(); ctx.arc(x + Math.cos(a) * 13.1, y + Math.sin(a) * 13.1, 1, 0, Math.PI * 2); ctx.fill();
+  }
+  // The tick ring: twelve ticks, the quarters gold and long.
+  for (let i = 0; i < 12; i += 1) {
+    const a = (i / 12) * Math.PI * 2;
+    const long = i % 3 === 0;
+    ctx.strokeStyle = long ? PALETTE.gold : 'rgba(217, 242, 251, 0.55)';
+    ctx.lineWidth = long ? 1.3 : 0.9;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(a) * (long ? 8 : 9.2), y + Math.sin(a) * (long ? 8 : 9.2));
+    ctx.lineTo(x + Math.cos(a) * 10.8, y + Math.sin(a) * 10.8);
+    ctx.stroke();
+  }
+  // The hands, tapered and filled: minute up, hour down-right, as before.
+  ctx.fillStyle = PALETTE.cream;
+  ctx.beginPath();
+  ctx.moveTo(x, y - 9.2); ctx.lineTo(x - 1.5, y + 1); ctx.lineTo(x + 1.5, y + 1);
+  ctx.closePath(); ctx.fill();
+  const ha = Math.atan2(4, 7);
+  ctx.fillStyle = PALETTE.gold;
+  ctx.beginPath();
+  ctx.moveTo(x + Math.cos(ha) * 6.8, y + Math.sin(ha) * 6.8);
+  ctx.lineTo(x + Math.cos(ha + 2.5) * 2.1, y + Math.sin(ha + 2.5) * 2.1);
+  ctx.lineTo(x + Math.cos(ha - 2.5) * 2.1, y + Math.sin(ha - 2.5) * 2.1);
+  ctx.closePath(); ctx.fill();
+  const hub = ctx.createRadialGradient(x - 0.7, y - 0.7, 0.3, x, y, 2.6);
+  hub.addColorStop(0, '#FFF3D6');
+  hub.addColorStop(1, '#9A7410');
+  ctx.fillStyle = hub;
+  ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill();
+}
+
+/** The survey gem: a cut stone — table, crown and pavilion facets in
+ *  light and shade planes, with one sparkle — in the flat diamond's box. */
+function drawSurveyGem(ctx, x, y) {
+  halo(ctx, x, y, 20, 'rgba(18, 181, 229, 0.20)');
+  const P = {
+    tl: [x - 10, y - 8], tr: [x + 10, y - 8], r: [x + 12.5, y - 1],
+    b: [x, y + 12.5], l: [x - 12.5, y - 1], itl: [x - 6, y - 2], itr: [x + 6, y - 2],
+  };
+  const facet = (pts, fill) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath(); ctx.fill();
+  };
+  facet([P.tl, P.tr, P.r, P.b, P.l], '#0E86C2'); // the stone's body
+  facet([P.tl, P.itl, P.l], '#5CC8F2'); // left crown, lit
+  facet([P.tr, P.r, P.itr], '#0A5E8C'); // right crown, shaded
+  facet([P.l, P.itl, P.b], '#2FA8DE'); // left pavilion
+  facet([P.itl, P.itr, P.b], '#1273AC'); // centre pavilion
+  facet([P.itr, P.r, P.b], '#083F66'); // right pavilion, deepest
+  facet([P.tl, P.tr, P.itr, P.itl], '#DFF8FF'); // the table, catching the light
+  ctx.strokeStyle = 'rgba(217, 242, 251, 0.55)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(...P.tl); ctx.lineTo(...P.tr); ctx.lineTo(...P.r); ctx.lineTo(...P.b); ctx.lineTo(...P.l); ctx.closePath();
+  ctx.moveTo(...P.l); ctx.lineTo(...P.itl); ctx.lineTo(...P.itr); ctx.lineTo(...P.r);
+  ctx.moveTo(...P.itl); ctx.lineTo(...P.b); ctx.moveTo(...P.itr); ctx.lineTo(...P.b);
+  ctx.stroke();
+  // The sparkle, at the table's lit corner.
+  const sx = x - 6.5; const sy = y - 5.5;
+  halo(ctx, sx, sy, 7, 'rgba(255, 255, 255, 0.5)');
+  ctx.fillStyle = '#FFFFFF';
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.fillRect(-0.7, -4.6, 1.4, 9.2);
+  ctx.fillRect(-4.6, -0.7, 9.2, 1.4);
+  ctx.restore();
+}
+
+/** The grade medallion: a bevelled hexagon over a shaded face, an inner
+ *  ring, rivets at its vertices and the letter embossed — inside r 22. */
+function drawGradeMedallion(ctx, x, y, letter) {
+  halo(ctx, x, y, 28, 'rgba(245, 198, 29, 0.14)');
+  const hex = (r) => {
+    ctx.beginPath();
+    for (let k = 0; k < 6; k += 1) {
+      const a = (k / 6) * Math.PI * 2 - Math.PI / 2;
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  };
+  const bev = ctx.createLinearGradient(x - 21, y - 21, x + 21, y + 21);
+  bev.addColorStop(0, '#FFE066');
+  bev.addColorStop(0.5, PALETTE.gold);
+  bev.addColorStop(1, '#8A6408');
+  hex(21);
+  ctx.fillStyle = bev;
+  ctx.fill();
+  const face = ctx.createRadialGradient(x - 5, y - 6, 2, x, y, 17);
+  face.addColorStop(0, '#103E6E');
+  face.addColorStop(0.85, '#071E3C');
+  face.addColorStop(1, '#04142C');
+  hex(17.5);
+  ctx.fillStyle = face;
+  ctx.fill();
+  hex(14.8);
+  ctx.strokeStyle = 'rgba(255, 227, 130, 0.5)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(60, 42, 4, 0.8)';
+  for (let k = 0; k < 6; k += 1) {
+    const a = (k / 6) * Math.PI * 2 - Math.PI / 2;
+    ctx.beginPath(); ctx.arc(x + Math.cos(a) * 19.2, y + Math.sin(a) * 19.2, 0.95, 0, Math.PI * 2); ctx.fill();
+  }
+  // The letter, embossed: a dark seat below, the bright face above.
+  txt(ctx, letter, x, y + 9.2, SANS(19), 'rgba(40, 28, 2, 0.9)', 'center');
+  txt(ctx, letter, x, y + 8, SANS(19), '#FFE98A', 'center');
+}
+
+/** A segmented instrument bar: lit segments in a shaded groove, under a
+ *  glass shine — the hull bar's new anatomy, in its old rect. */
+function drawSegBar(ctx, x, y, w, h, frac) {
+  const groove = ctx.createLinearGradient(0, y, 0, y + h);
+  groove.addColorStop(0, 'rgba(2, 10, 26, 0.95)');
+  groove.addColorStop(0.5, 'rgba(10, 34, 66, 0.9)');
+  groove.addColorStop(1, 'rgba(2, 10, 26, 0.95)');
+  ctx.fillStyle = groove;
+  ctx.fillRect(x, y, w, h);
+  const n = 12; const gap = 2;
+  const sw = (w - gap * (n - 1)) / n;
+  const lit = Math.round(frac * n);
+  for (let i = 0; i < lit; i += 1) {
+    const seg = ctx.createLinearGradient(0, y, 0, y + h);
+    seg.addColorStop(0, '#9BEBFF');
+    seg.addColorStop(0.45, PALETTE.cyan);
+    seg.addColorStop(1, '#0B6FA8');
+    ctx.fillStyle = seg;
+    ctx.fillRect(x + i * (sw + gap), y + 0.5, sw, h - 1);
+  }
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.13)';
+  ctx.fillRect(x, y, w, 1.6);
+  ctx.strokeStyle = 'rgba(30, 127, 184, 0.55)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+}
+
+/** The flight keys' pictograms, painted: an engine bell with a layered
+ *  flame, a radar dish throwing arcs, twin chevrons in a warp ring, and a
+ *  plotted star-chart — each inside the flat glyph's own box. */
+function drawKeyGlyph(ctx, glyph, cx, by) {
+  if (glyph === 'thrust') {
+    halo(ctx, cx, by + 32, 20, 'rgba(249, 122, 30, 0.18)');
+    const flame = (w, len, stops) => {
+      const g = ctx.createLinearGradient(0, by + 24, 0, by + 24 + len);
+      for (const [o, c] of stops) g.addColorStop(o, c);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(cx - w, by + 24);
+      ctx.quadraticCurveTo(cx - w * 0.7, by + 24 + len * 0.6, cx, by + 24 + len);
+      ctx.quadraticCurveTo(cx + w * 0.7, by + 24 + len * 0.6, cx + w, by + 24);
+      ctx.closePath(); ctx.fill();
+    };
+    flame(8.5, 21, [[0, 'rgba(249, 122, 30, 0.95)'], [1, 'rgba(249, 60, 20, 0)']]);
+    flame(5.5, 15, [[0, '#F5C61D'], [1, 'rgba(245, 150, 20, 0.05)']]);
+    flame(2.8, 9.5, [[0, '#FFF3D6'], [1, 'rgba(255, 220, 150, 0.1)']]);
+    const bell = ctx.createLinearGradient(cx - 9, 0, cx + 9, 0);
+    bell.addColorStop(0, '#0B3A5E');
+    bell.addColorStop(0.35, '#7FE7FF');
+    bell.addColorStop(0.62, '#2E8FE8');
+    bell.addColorStop(1, '#081F3E');
+    ctx.fillStyle = bell;
+    ctx.beginPath();
+    ctx.moveTo(cx - 4.5, by + 14); ctx.lineTo(cx + 4.5, by + 14);
+    ctx.lineTo(cx + 8.5, by + 24); ctx.lineTo(cx - 8.5, by + 24);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255, 243, 214, 0.9)';
+    ctx.fillRect(cx - 8.5, by + 22.8, 17, 1.6);
+  } else if (glyph === 'scan') {
+    const dx = cx - 7; const dy = by + 33;
+    for (const [r, a] of [[10, 0.75], [15.5, 0.5], [21, 0.28]]) {
+      ctx.strokeStyle = `rgba(53, 224, 255, ${a})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(dx, dy, r, -2.35, -0.75); ctx.stroke();
+    }
+    halo(ctx, dx + 7, dy - 8, 8, 'rgba(53, 224, 255, 0.4)');
+    ctx.fillStyle = '#BFF1FF';
+    ctx.beginPath(); ctx.arc(dx + 7, dy - 8, 1.9, 0, Math.PI * 2); ctx.fill();
+    const bowl = ctx.createLinearGradient(dx - 10, dy - 8, dx + 9, dy + 6);
+    bowl.addColorStop(0, '#7FE7FF');
+    bowl.addColorStop(0.55, '#2E8FE8');
+    bowl.addColorStop(1, '#0B3A5E');
+    ctx.fillStyle = bowl;
+    ctx.beginPath();
+    ctx.moveTo(dx - 10, dy - 6);
+    ctx.quadraticCurveTo(dx - 3, dy + 7, dx + 9, dy + 4);
+    ctx.quadraticCurveTo(dx, dy - 2, dx - 10, dy - 6);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(217, 242, 251, 0.85)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(dx - 10, dy - 6); ctx.quadraticCurveTo(dx - 1, dy - 3.4, dx + 9, dy + 4); ctx.stroke();
+    ctx.strokeStyle = '#7FE7FF';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(dx - 1, dy); ctx.lineTo(dx + 7, dy - 8); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(dx - 2, dy + 4); ctx.lineTo(dx - 2, dy + 10);
+    ctx.moveTo(dx - 6, dy + 10); ctx.lineTo(dx + 2, dy + 10);
+    ctx.stroke();
+  } else if (glyph === 'jump') {
+    ctx.lineWidth = 1.6;
+    for (const [sy, len, a] of [[by + 21, 9, 0.5], [by + 28, 13, 0.8], [by + 35, 9, 0.5]]) {
+      ctx.strokeStyle = `rgba(140, 235, 255, ${a})`;
+      ctx.beginPath(); ctx.moveTo(cx - 17, sy); ctx.lineTo(cx - 17 + len, sy); ctx.stroke();
+    }
+    ctx.save();
+    ctx.translate(cx + 2, by + 28);
+    ctx.rotate(-0.32);
+    const ring = ctx.createLinearGradient(-16, 0, 16, 0);
+    ring.addColorStop(0, 'rgba(18, 181, 229, 0.12)');
+    ring.addColorStop(0.55, 'rgba(53, 224, 255, 0.9)');
+    ring.addColorStop(1, 'rgba(217, 242, 251, 0.95)');
+    ctx.strokeStyle = ring;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(0, 0, 15.5, 8.5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+    const chev = (ox) => {
+      const g = ctx.createLinearGradient(cx + ox - 5, 0, cx + ox + 5, 0);
+      g.addColorStop(0, '#7FE7FF');
+      g.addColorStop(1, '#12B5E5');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(cx + ox - 5, by + 18);
+      ctx.lineTo(cx + ox + 5, by + 28);
+      ctx.lineTo(cx + ox - 5, by + 38);
+      ctx.lineTo(cx + ox - 5, by + 33.6);
+      ctx.lineTo(cx + ox + 0.8, by + 28);
+      ctx.lineTo(cx + ox - 5, by + 22.4);
+      ctx.closePath(); ctx.fill();
+    };
+    chev(-6.5);
+    chev(2.5);
+  } else {
+    const x0 = cx - 11; const y0 = by + 15; const w = 22; const h = 22;
+    const bg = ctx.createLinearGradient(0, y0, 0, y0 + h);
+    bg.addColorStop(0, '#103E6E');
+    bg.addColorStop(1, '#04142C');
+    ctx.fillStyle = bg;
+    ctx.fillRect(x0, y0, w, h);
+    ctx.strokeStyle = 'rgba(100, 134, 172, 0.45)';
+    ctx.lineWidth = 0.8;
+    for (let i = 1; i < 3; i += 1) {
+      ctx.beginPath(); ctx.moveTo(x0 + (w / 3) * i, y0); ctx.lineTo(x0 + (w / 3) * i, y0 + h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x0, y0 + (h / 3) * i); ctx.lineTo(x0 + w, y0 + (h / 3) * i); ctx.stroke();
+    }
+    const pts = [[x0 + 4.5, y0 + 15.5], [x0 + 11, y0 + 8.5], [x0 + 17.5, y0 + 12]];
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 1.3;
+    ctx.setLineDash([2.5, 2]);
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[1][0], pts[1][1]); ctx.lineTo(pts[2][0], pts[2][1]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    pts.forEach(([px, py], i) => {
+      if (i === 1) halo(ctx, px, py, 6, 'rgba(245, 198, 29, 0.5)');
+      ctx.fillStyle = i === 1 ? PALETTE.gold : '#BFF1FF';
+      ctx.beginPath(); ctx.arc(px, py, i === 1 ? 2.1 : 1.5, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.strokeStyle = 'rgba(217, 242, 251, 0.85)';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(x0 + 0.5, y0 + 0.5, w - 1, h - 1);
+  }
+}
+
 /** World point -> screen point under the flight camera. */
 function project(cam, wx, wy) {
   return [VIEW.width / 2 + (wx - cam.x) * Z, VIEW.height / 2 + (wy - cam.y) * Z];
@@ -368,61 +732,31 @@ function drawFlightHud(ctx, state, cam) {
   const fuelPct = Math.max(0, Math.min(100, Math.round((state.fuel / state.fuelCap) * 100)));
   // FUEL, top-left: a ring gauge and the percentage it guards.
   chip(ctx, 22, 18, 232, 66);
-  const gx = 62; const gy = 51;
-  ctx.strokeStyle = 'rgba(100, 134, 172, 0.6)';
-  ctx.lineWidth = 6;
-  ctx.beginPath(); ctx.arc(gx, gy, 21, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = PALETTE.gold;
-  ctx.beginPath(); ctx.arc(gx, gy, 21, -Math.PI / 2, -Math.PI / 2 + (fuelPct / 100) * Math.PI * 2); ctx.stroke();
+  drawFuelGauge(ctx, 62, 51, fuelPct);
   txt(ctx, 'FUEL', 96, 44, SANS(11), PALETTE.road);
   txt(ctx, `${fuelPct}%`, 96, 74, SANS(27), PALETTE.cream);
   txt(ctx, `${Math.floor(state.fuel)} / ${state.fuelCap}`, 178, 74, SANS(11), PALETTE.road);
   // HULL, under it: the ledger's own verdict on the ship's skin.
   chip(ctx, 22, 92, 232, 34, 9);
   txt(ctx, 'HULL', 38, 114, SANS(11), PALETTE.road);
-  ctx.fillStyle = 'rgba(100, 134, 172, 0.35)';
-  ctx.fillRect(92, 103, 104, 7);
-  ctx.fillStyle = PALETTE.cyan;
-  ctx.fillRect(92, 103, 104, 7);
+  drawSegBar(ctx, 92, 103, 104, 7, 1);
   txt(ctx, 'SOUND', 206, 114, SANS(11), PALETTE.green);
 
   // THE GATE, top-centre: the countdown the whole survey races.
   chip(ctx, 478, 18, 324, 66);
   txt(ctx, '«', 494, 62, SANS(22), PALETTE.gold, 'center');
   txt(ctx, '»', 786, 62, SANS(22), PALETTE.gold, 'center');
-  ctx.strokeStyle = PALETTE.gold;
-  ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.arc(536, 46, 13, 0, Math.PI * 2); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(536, 46); ctx.lineTo(536, 37); ctx.moveTo(536, 46); ctx.lineTo(543, 50); ctx.stroke();
+  drawGateClock(ctx, 536, 46);
   txt(ctx, 'GATE CLOSES IN', 560, 42, SANS(11), PALETTE.road);
   txt(ctx, `${Math.max(0, ECON.dayLimit - state.day)} DAYS`, 560, 72, SANS(24), PALETTE.gold);
   txt(ctx, `DAY ${state.day} OF ${ECON.dayLimit} · ${sitesStanding(state.sector)} OF ${state.sector.sites.length} SITES STAND`, 640, 102, SANS(10), PALETTE.road, 'center');
 
   // SURVEY DATA, top-right: the science banked and the grade it is earning.
   chip(ctx, 1026, 18, 232, 66);
-  ctx.save();
-  ctx.translate(1058, 51);
-  ctx.rotate(Math.PI / 4);
-  ctx.fillStyle = 'rgba(18, 181, 229, 0.85)';
-  ctx.fillRect(-9, -9, 18, 18);
-  ctx.fillStyle = PALETTE.pale;
-  ctx.fillRect(-4.5, -4.5, 9, 9);
-  ctx.restore();
+  drawSurveyGem(ctx, 1058, 51);
   txt(ctx, 'SURVEY DATA', 1080, 44, SANS(11), PALETTE.road);
   txt(ctx, `${state.science}`, 1080, 74, SANS(27), PALETTE.cream);
-  const hx = 1224; const hy = 51;
-  ctx.beginPath();
-  for (let k = 0; k < 6; k += 1) {
-    const a = (k / 6) * Math.PI * 2 - Math.PI / 2;
-    const px = hx + Math.cos(a) * 21;
-    const py = hy + Math.sin(a) * 21;
-    if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  ctx.strokeStyle = PALETTE.gold;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  txt(ctx, gradeFor(state), hx, hy + 8, SANS(19), PALETTE.gold, 'center');
+  drawGradeMedallion(ctx, 1224, 51, gradeFor(state));
 
   // The nearest worlds name themselves, small, so the scene stays a scene.
   const near = state.sector.sites
@@ -461,9 +795,25 @@ function drawFlightHud(ctx, state, cam) {
   ctx.beginPath(); ctx.arc(rcx, rcy, rr, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(3, 17, 38, 0.86)';
   ctx.fill();
-  ctx.strokeStyle = PALETTE.glassEdge;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  // The bezel: a metal ring with a lit top-left, then the tick ring inside
+  // it — 24 ticks, the cardinals longer, north's in gold.
+  const bez = ctx.createLinearGradient(rcx - rr, rcy - rr, rcx + rr, rcy + rr);
+  bez.addColorStop(0, '#7FE7FF');
+  bez.addColorStop(0.45, PALETTE.glassEdge);
+  bez.addColorStop(1, '#0B3A5E');
+  ctx.strokeStyle = bez;
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(rcx, rcy, rr - 1.5, 0, Math.PI * 2); ctx.stroke();
+  for (let i = 0; i < 24; i += 1) {
+    const a = (i / 24) * Math.PI * 2;
+    const cardinal = i % 6 === 0;
+    ctx.strokeStyle = i === 0 ? PALETTE.gold : cardinal ? 'rgba(217, 242, 251, 0.75)' : 'rgba(140, 200, 245, 0.4)';
+    ctx.lineWidth = cardinal ? 1.6 : 1;
+    ctx.beginPath();
+    ctx.moveTo(rcx + Math.cos(a) * (cardinal ? 81 : 84.5), rcy + Math.sin(a) * (cardinal ? 81 : 84.5));
+    ctx.lineTo(rcx + Math.cos(a) * 89, rcy + Math.sin(a) * 89);
+    ctx.stroke();
+  }
   ctx.strokeStyle = 'rgba(30, 127, 184, 0.4)';
   ctx.lineWidth = 1;
   for (const r2 of [rr * 0.36, rr * 0.68]) { ctx.beginPath(); ctx.arc(rcx, rcy, r2, 0, Math.PI * 2); ctx.stroke(); }
@@ -474,13 +824,18 @@ function drawFlightHud(ctx, state, cam) {
   const sweep = state.time * 0.8;
   ctx.save();
   ctx.beginPath(); ctx.arc(rcx, rcy, rr, 0, Math.PI * 2); ctx.clip();
-  ctx.fillStyle = 'rgba(18, 181, 229, 0.10)';
-  ctx.beginPath();
-  ctx.moveTo(rcx, rcy);
-  ctx.arc(rcx, rcy, rr, sweep - 0.5, sweep);
-  ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = 'rgba(18, 181, 229, 0.65)';
+  // The sweep's trail: eight wedges fading back from the leading edge.
+  for (let k = 8; k >= 1; k -= 1) {
+    ctx.fillStyle = `rgba(18, 181, 229, ${0.028 * (9 - k)})`;
+    ctx.beginPath();
+    ctx.moveTo(rcx, rcy);
+    ctx.arc(rcx, rcy, rr, sweep - 0.09 * k, sweep - 0.09 * (k - 1));
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(140, 235, 255, 0.85)';
+  ctx.lineWidth = 1.6;
   ctx.beginPath(); ctx.moveTo(rcx, rcy); ctx.lineTo(rcx + Math.cos(sweep) * rr, rcy + Math.sin(sweep) * rr); ctx.stroke();
+  halo(ctx, rcx + Math.cos(sweep) * (rr - 4), rcy + Math.sin(sweep) * (rr - 4), 9, 'rgba(18, 181, 229, 0.5)');
   for (const s of state.sector.sites) {
     const dx = (s.x - ship.x) / 1150;
     const dy = (s.y - ship.y) / 1150;
@@ -501,6 +856,7 @@ function drawFlightHud(ctx, state, cam) {
     }
     const px = rcx + dx * (rr - 8);
     const py = rcy + dy * (rr - 8);
+    if (s.id === state.selected) halo(ctx, px, py, 10, 'rgba(245, 198, 29, 0.4)');
     ctx.fillStyle = s.swallowed ? 'rgba(255,90,78,0.5)' : s.landed ? PALETTE.green : s.scanned ? PALETTE.pale : PALETTE.gold;
     ctx.beginPath(); ctx.arc(px, py, s.id === state.selected ? 3.6 : 2.1, 0, Math.PI * 2); ctx.fill();
     if (s.id === state.selected) {
@@ -514,8 +870,12 @@ function drawFlightHud(ctx, state, cam) {
   txt(ctx, 'S', rcx, rcy + rr + 15, SANS(11), PALETTE.road, 'center');
   txt(ctx, 'W', rcx - rr - 8, rcy + 4, SANS(11), PALETTE.road, 'center');
   txt(ctx, 'E', rcx + rr + 8, rcy + 4, SANS(11), PALETTE.road, 'center');
+  halo(ctx, rcx, rcy, 11, 'rgba(217, 242, 251, 0.35)');
   ctx.fillStyle = PALETTE.cream;
   ctx.beginPath(); ctx.arc(rcx, rcy, 3.4, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(217, 242, 251, 0.7)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(rcx, rcy, 6.4, 0, Math.PI * 2); ctx.stroke();
 
   // SCAN RESULT, bottom-right: the one card the flight needs — its target.
   if (sel) {
@@ -550,31 +910,17 @@ function drawFlightHud(ctx, state, cam) {
     const bx = 392 + i * 128;
     const by = 688;
     chip(ctx, bx, by, 118, 88, 10);
-    ctx.strokeStyle = PALETTE.cyan;
-    ctx.lineWidth = 2;
     const cxk = bx + 59;
-    if (glyph === 'thrust') {
-      ctx.beginPath();
-      ctx.moveTo(cxk, by + 14); ctx.lineTo(cxk - 9, by + 30); ctx.lineTo(cxk + 9, by + 30);
-      ctx.closePath(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(cxk - 5, by + 36); ctx.lineTo(cxk, by + 44); ctx.lineTo(cxk + 5, by + 36); ctx.stroke();
-    } else if (glyph === 'scan') {
-      for (const r3 of [5, 11, 17]) { ctx.beginPath(); ctx.arc(cxk, by + 30, r3, -2.2, -0.9); ctx.stroke(); }
-      ctx.fillStyle = PALETTE.cyan;
-      ctx.beginPath(); ctx.arc(cxk, by + 30, 2.4, 0, Math.PI * 2); ctx.fill();
-    } else if (glyph === 'jump') {
-      ctx.beginPath();
-      ctx.moveTo(cxk - 12, by + 16); ctx.lineTo(cxk - 2, by + 26); ctx.lineTo(cxk - 12, by + 36);
-      ctx.moveTo(cxk + 2, by + 16); ctx.lineTo(cxk + 12, by + 26); ctx.lineTo(cxk + 2, by + 36);
-      ctx.stroke();
-    } else {
-      ctx.strokeRect(cxk - 11, by + 15, 22, 22);
-      ctx.beginPath();
-      ctx.moveTo(cxk, by + 15); ctx.lineTo(cxk, by + 37);
-      ctx.moveTo(cxk - 11, by + 26); ctx.lineTo(cxk + 11, by + 26);
-      ctx.stroke();
-    }
+    drawKeyGlyph(ctx, glyph, cxk, by);
     txt(ctx, label, cxk, by + 62, SANS(12), PALETTE.pale, 'center');
+    const cap = ctx.createLinearGradient(0, by + 66, 0, by + 82);
+    cap.addColorStop(0, 'rgba(30, 90, 150, 0.85)');
+    cap.addColorStop(0.5, 'rgba(8, 32, 64, 0.9)');
+    cap.addColorStop(1, 'rgba(3, 14, 32, 0.95)');
+    ctx.fillStyle = cap;
+    ctx.fillRect(cxk - 9, by + 66, 18, 16);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.fillRect(cxk - 9, by + 66, 18, 1.4);
     ctx.strokeStyle = 'rgba(217, 242, 251, 0.6)';
     ctx.lineWidth = 1;
     ctx.strokeRect(cxk - 9, by + 66, 18, 16);

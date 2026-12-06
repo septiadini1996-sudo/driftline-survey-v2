@@ -354,10 +354,23 @@ export function drawHud(ctx, state) {
   chip(ctx, px, py, 196, ph);
   const frac = Math.max(0, state.fuel / state.fuelCap);
   text(ctx, 'FUEL', px + 14, mid, SANS(10), PALETTE.road);
+  // The bar as an instrument (owner's icon pass, 6 Dec): nine shaded
+  // segments in a dark groove, lit by the same fraction the flat bar
+  // filled — same rect, same colour verdicts, more craft.
   ctx.fillStyle = '#041A38';
   ctx.fillRect(px + 58, py + 15, 76, 6);
-  ctx.fillStyle = frac < 0.2 ? PALETTE.red : frac < 0.45 ? PALETTE.gold : PALETTE.green;
-  ctx.fillRect(px + 58, py + 15, 76 * frac, 6);
+  const segBase = frac < 0.2 ? ['#FF9A8A', PALETTE.red, '#A82318'] : frac < 0.45 ? ['#FFE066', PALETTE.gold, '#9A7410'] : ['#B6F29A', PALETTE.green, '#3E7D24'];
+  const segN = 9; const segGap = 1.5;
+  const segW = (76 - segGap * (segN - 1)) / segN;
+  const segLit = Math.round(frac * segN);
+  for (let i = 0; i < segLit; i += 1) {
+    const seg = ctx.createLinearGradient(0, py + 15, 0, py + 21);
+    seg.addColorStop(0, segBase[0]);
+    seg.addColorStop(0.45, segBase[1]);
+    seg.addColorStop(1, segBase[2]);
+    ctx.fillStyle = seg;
+    ctx.fillRect(px + 58 + i * (segW + segGap), py + 15.5, segW, 5);
+  }
   ctx.strokeStyle = PALETTE.glassSoft;
   ctx.strokeRect(px + 58.5, py + 15.5, 75, 5);
   text(ctx, `${Math.floor(frac * 100)}%`, px + 182, mid, SANS(15), frac < 0.2 ? PALETTE.red : PALETTE.cream, 'right');
