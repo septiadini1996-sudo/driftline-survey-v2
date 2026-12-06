@@ -142,63 +142,82 @@ function slimGlass(ctx, x, y, w, h, edge) {
 }
 
 /** The surface's own status row (v4.6, on Cio's word over Luna's frame —
- * "buat seperti luna ini status nya"): the same six instruments the
- * shared drawHud carries, at Luna's proportions — two light clusters
- * hugging the frame's edges, the ship's numbers west (SCIENCE · FUEL ·
- * DAY), the survey's east (SCORE · THE ATLAS · MENU), the top centre
- * left open to the sky. Under that open centre rides the drive's
- * cause-chain banner — enlarged again in v4.7 on Cio's word ("perbesar
- * lagi banner nya"), two lines of the same translucent glass: the chain
- * itself, larger, and under it the material status as its own segment,
- * the hold's kinds against the sector's 64, read from the live state.
- * The chart keeps the shared drawHud untouched; only the surface wears
- * this cut. */
+/** The surface's own status (v4.6, on Cio's word over Luna's frame —
+ * "buat seperti luna ini status nya"; grown again in v4.8, on his word
+ * over the same frame — "untuk fuel nya buat banner besar seperti luna
+ * di sudut kiri, sangat menjual bannernya", and "tambahkan survey log
+ * ke frame drive"): the FUEL takes the west corner as one big selling
+ * banner — the label, the tank's number huge, its segmented bar, and
+ * under it the HULL row in the ledger's own verdict (the flight HUD
+ * draws the same full bar and SOUND; the ship carries no hull number
+ * to invent). SCIENCE and DAY ride slim beneath it. The survey's east
+ * cluster (SCORE · THE ATLAS · MENU) keeps the v4.6 cut, and under it
+ * the SURVEY LOG panel: the run's own log lines, last four, wrapped in
+ * the same light glass over the unexplored dark, headed by the finds
+ * banked. Under the open centre rides the drive's cause-chain banner —
+ * enlarged in v4.7 on Cio's word ("perbesar lagi banner nya"), two
+ * lines of the same translucent glass: the chain itself, larger, and
+ * under it the material status as its own segment, the hold's kinds
+ * against the sector's 64, read from the live state. The chart keeps
+ * the shared drawHud untouched; only the surface wears this cut. */
 function drawSurfaceHud(ctx, state) {
-  const py = 10, ph = 32;
-  const mid = py + ph / 2 + 4.5;
-  // West cluster — the ship.
-  let px = 12;
-  slimGlass(ctx, px, py, 124, ph, PALETTE.glassSoft);
-  text(ctx, 'SCIENCE', px + 12, mid, SANS(9), PALETTE.road);
-  text(ctx, `${state.science}`, px + 112, mid, SANS(14), PALETTE.cream, 'right');
-  px = 144;
-  slimGlass(ctx, px, py, 176, ph, PALETTE.glassSoft);
+  const surf = state.surface;
   const frac = Math.max(0, state.fuel / state.fuelCap);
-  text(ctx, 'FUEL', px + 12, mid, SANS(9), PALETTE.road);
-  // The segmented bar, at the slim cut — the same nine segments, the
-  // same colour verdicts the shared HUD's bar carries.
-  ctx.fillStyle = '#041A38';
-  ctx.fillRect(px + 50, py + 13, 66, 6);
   const segBase = frac < 0.2 ? ['#FF9A8A', PALETTE.red, '#A82318'] : frac < 0.45 ? ['#FFE066', PALETTE.gold, '#9A7410'] : ['#B6F29A', PALETTE.green, '#3E7D24'];
-  const segN = 9; const segGap = 1.5;
-  const segW = (66 - segGap * (segN - 1)) / segN;
-  const segLit = Math.round(frac * segN);
-  for (let i = 0; i < segLit; i += 1) {
-    const seg = ctx.createLinearGradient(0, py + 13, 0, py + 19);
-    seg.addColorStop(0, segBase[0]);
-    seg.addColorStop(0.45, segBase[1]);
-    seg.addColorStop(1, segBase[2]);
-    ctx.fillStyle = seg;
-    ctx.fillRect(px + 50 + i * (segW + segGap), py + 13.5, segW, 5);
-  }
-  ctx.strokeStyle = PALETTE.glassSoft;
-  ctx.strokeRect(px + 50.5, py + 13.5, 65, 5);
-  text(ctx, `${Math.floor(frac * 100)}%`, px + 164, mid, SANS(14), frac < 0.2 ? PALETTE.red : PALETTE.cream, 'right');
-  px = 328;
-  slimGlass(ctx, px, py, 106, ph, PALETTE.glassSoft);
+  const segBar = (x, y, w, h, n, lit, base) => {
+    ctx.fillStyle = '#041A38';
+    ctx.fillRect(x, y, w, h);
+    const gap = 1.5;
+    const sw = (w - gap * (n - 1)) / n;
+    for (let i = 0; i < lit; i += 1) {
+      const seg = ctx.createLinearGradient(0, y, 0, y + h);
+      seg.addColorStop(0, base[0]);
+      seg.addColorStop(0.45, base[1]);
+      seg.addColorStop(1, base[2]);
+      ctx.fillStyle = seg;
+      ctx.fillRect(x + i * (sw + gap), y + 0.5, sw, h - 1);
+    }
+    ctx.strokeStyle = PALETTE.glassSoft;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  };
+  // The FUEL banner, top-left (v4.8): the one big number of the frame,
+  // in scanChip's gold-rimmed glass so it sits in the scene's light.
+  const fx = 12, fy = 10, fw = 276, fh = 118;
+  scanChip(ctx, fx, fy, fw, fh);
+  text(ctx, 'FUEL', fx + 18, fy + 28, SANS(12), PALETTE.road);
+  text(ctx, `${Math.round(frac * 100)}%`, fx + fw - 18, fy + 28, SANS(13), frac < 0.2 ? PALETTE.red : PALETTE.gold, 'right');
+  text(ctx, `${Math.floor(state.fuel)}`, fx + 18, fy + 78, SANS(52), PALETTE.cream);
+  const numW = ctx.measureText(`${Math.floor(state.fuel)}`).width;
+  text(ctx, `/ ${state.fuelCap}`, fx + 28 + numW, fy + 78, SANS(16), PALETTE.road);
+  segBar(fx + 18, fy + 88, fw - 36, 6, 9, Math.round(frac * 9), segBase);
+  // HULL, under the fuel: the ledger's verdict, as the flight HUD
+  // carries it — a full segmented bar in the flight bar's cyan, SOUND.
+  text(ctx, 'HULL', fx + 18, fy + 110, SANS(10), PALETTE.road);
+  segBar(fx + 64, fy + 102, fw - 142, 7, 12, 12, ['#9BEBFF', PALETTE.cyan, '#0B6FA8']);
+  text(ctx, 'SOUND', fx + fw - 18, fy + 110, SANS(10), PALETTE.green, 'right');
+  // West slim instruments, beneath the banner: SCIENCE and DAY.
+  const py = 136, ph = 32;
+  const mid = py + ph / 2 + 4.5;
+  let px = 12;
+  slimGlass(ctx, px, py, 134, ph, PALETTE.glassSoft);
+  text(ctx, 'SCIENCE', px + 12, mid, SANS(9), PALETTE.road);
+  text(ctx, `${state.science}`, px + 123, mid, SANS(14), PALETTE.cream, 'right');
+  px = 154;
+  slimGlass(ctx, px, py, 134, ph, PALETTE.glassSoft);
   text(ctx, 'DAY', px + 12, mid, SANS(9), PALETTE.road);
-  text(ctx, `${state.day} / ${ECON.dayLimit}`, px + 95, mid, SANS(14), state.day > ECON.dayLimit - 7 ? PALETTE.red : PALETTE.cream, 'right');
+  text(ctx, `${state.day} / ${ECON.dayLimit}`, px + 123, mid, SANS(14), state.day > ECON.dayLimit - 7 ? PALETTE.red : PALETTE.cream, 'right');
   // East cluster — the survey.
+  const ey = 10, emid = ey + ph / 2 + 4.5;
   px = 902;
-  slimGlass(ctx, px, py, 118, ph, PALETTE.glassSoft);
-  text(ctx, 'SCORE', px + 12, mid, SANS(9), PALETTE.road);
-  text(ctx, `${finalScore(state)}`, px + 107, mid, SANS(14), PALETTE.cream, 'right');
+  slimGlass(ctx, px, ey, 118, ph, PALETTE.glassSoft);
+  text(ctx, 'SCORE', px + 12, emid, SANS(9), PALETTE.road);
+  text(ctx, `${finalScore(state)}`, px + 107, emid, SANS(14), PALETTE.cream, 'right');
   px = 1028;
-  slimGlass(ctx, px, py, 164, ph, PALETTE.gold);
-  text(ctx, 'THE ATLAS', px + 12, mid, SANS(9), PALETTE.road);
-  text(ctx, `${kindsMet(state)} / ${TOTAL_KINDS} MET`, px + 153, mid, SANS(12), PALETTE.gold, 'right');
-  reg(state, 'atlas', px, py, 164, ph);
-  button(ctx, state, 'menu', 1200, py, 68, ph, 'MENU', { small: true });
+  slimGlass(ctx, px, ey, 164, ph, PALETTE.gold);
+  text(ctx, 'THE ATLAS', px + 12, emid, SANS(9), PALETTE.road);
+  text(ctx, `${kindsMet(state)} / ${TOTAL_KINDS} MET`, px + 153, emid, SANS(12), PALETTE.gold, 'right');
+  reg(state, 'atlas', px, ey, 164, ph);
+  button(ctx, state, 'menu', 1200, ey, 68, ph, 'MENU', { small: true });
   // The chain banner, enlarged (v4.7): two lines of the v4.6 glass under
   // the open centre — the chain, bigger, and the material status riding
   // as its own segment of the same strip, the live kinds over the 64.
@@ -217,6 +236,45 @@ function drawSurfaceHud(ctx, state) {
   ctx.restore();
   text(ctx, 'LAND ▸ DRIVE ▸ FINDS ▸ MATERIALS · FUEL ▸ THE WAY HOME', VIEW.width / 2, byy + 23, SANS(13), PALETTE.cream, 'center');
   text(ctx, `MATERIALS ${materialKinds(state)} / ${TOTAL_MATERIALS} BANKED`, VIEW.width / 2, byy + 43, SANS(12), PALETTE.gold, 'center');
+  // The SURVEY LOG (v4.8): the run's own log, last four entries, in a
+  // slim glass panel on the east edge under the survey cluster, seated
+  // over the unexplored dark where a panel stays readable — clear of
+  // the frontier chip below it: if the wrapped entries would run long,
+  // the oldest shown entry yields until the panel fits its seat.
+  const log = state.log || [];
+  if (log.length && surf) {
+    const pw = 300, lx = VIEW.width - pw - 12, ly0 = 112;
+    const inner = pw - 28;
+    const wrapEntry = (s) => {
+      ctx.font = SANS(9);
+      const lines = [];
+      let cur = '';
+      for (const w of s.split(' ')) {
+        const t = cur ? `${cur} ${w}` : w;
+        if (cur && ctx.measureText(t).width > inner) { lines.push(cur); cur = w; } else cur = t;
+      }
+      if (cur) lines.push(cur);
+      if (lines.length <= 2) return lines;
+      const kept = lines.slice(0, 2);
+      let last = kept[1];
+      while (last.length > 4 && ctx.measureText(`${last}…`).width > inner) last = last.slice(0, -1);
+      kept[1] = `${last}…`;
+      return kept;
+    };
+    let entries = log.slice(-4).map(wrapEntry);
+    const panelH = () => 54 + entries.reduce((a, e) => a + e.length, 0) * 12 + (entries.length - 1) * 5;
+    while (entries.length > 2 && ly0 + panelH() > 290) entries.shift();
+    const lh = panelH();
+    slimGlass(ctx, lx, ly0, pw, lh, PALETTE.gold);
+    text(ctx, 'SURVEY LOG', lx + 14, ly0 + 24, SANS(12), PALETTE.gold);
+    text(ctx, `${log.length} ENTRIES`, lx + pw - 14, ly0 + 24, SANS(9), PALETTE.road, 'right');
+    text(ctx, `${state.artifacts || 0} FINDS BANKED · ${surf.finds.filter((f) => f.taken).length}/${surf.finds.length} ON THIS GROUND`, lx + 14, ly0 + 40, SANS(9), PALETTE.road);
+    let ty = ly0 + 58;
+    for (const lines of entries) {
+      for (const ln of lines) { text(ctx, ln, lx + 14, ty, SANS(9), PALETTE.cream); ty += 12; }
+      ty += 5;
+    }
+  }
 }
 
 export function drawSurface(ctx, state) {
