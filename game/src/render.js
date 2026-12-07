@@ -864,41 +864,50 @@ function drawRings(ctx, state) {
 function bannerRect() {
   return { x: CHART.x + CHART.w / 2 - 174, y: CHART.y + 2, w: 348, h: 54 };
 }
-function cardRect() {
+function cardRect(state) {
+  if (state && state.orbital) {
+    // v4.13: on the orbital chart the discovery card rides small in the
+    // field's south-east corner — the same card on a third of the
+    // ground, so the system, not the furniture, holds the frame.
+    return { x: VIEW.width - 316, y: CHART.y + CHART.h - 116, w: 308, h: 108 };
+  }
   const w = 470, h = 158;
   return { x: (VIEW.width - w) / 2 - 5, y: VIEW.height - SHOP.h - h - 28, w: w + 10, h: h + 20 };
 }
 // The wind instrument's chip (v4.4): seated in the chart's bottom-left
 // corner, clear of the rail — furniture like the banner and the rails,
 // so worlds, callouts and price tags keep clear of it too. On the
-// orbital chart (v4.12) the slimmer rail lets it ride further west.
+// orbital chart (v4.12) the slimmer rail lets it ride further west;
+// with the rails gone (v4.13) it takes the corner itself.
 function windChipRect(state) {
-  return { x: CHART.x + (state && state.orbital ? 174 : 204), y: CHART.y + CHART.h - 56, w: 104, h: 46 };
+  return { x: CHART.x + (state && state.orbital ? 12 : 204), y: CHART.y + CHART.h - 56, w: 104, h: 46 };
 }
-// The orbital chart's own furniture (v4.10): the legend glass at the
-// field's north-west, the sector overview at its north-east, and the
-// home star's seat at its heart — her disc and her name plate kept as
-// two rects, so a world may ride the halo between them — worlds, plates
-// and callouts keep clear of them as they do of the banner and the rails.
-function legendRect() { return { x: CHART.x + 166, y: CHART.y + 6, w: 156, h: 128 }; }
-function overviewRect() { return { x: CHART.x + CHART.w - 338, y: CHART.y + 6, w: 172, h: 126 }; }
-function starRect() { return { x: ORB.cx - 62, y: ORB.cy - 62, w: 124, h: 124 }; }
-function corePlateRect() { return { x: ORB.cx - 136, y: ORB.cy + 68, w: 272, h: 48 }; }
+// The orbital chart's own furniture: the home star's seat at the field's
+// heart — her disc and her name plate kept as two rects, so a world may
+// ride the halo between them — and (v4.13) the counts strip under the
+// sector banner, one slim line of glass where the SECTOR OVERVIEW panel
+// used to stand at the field's edge. Worlds, plates and callouts keep
+// clear of them as they do of the banner.
+function orbStripRect() { return { x: ORB.cx - 350, y: CHART.y + 58, w: 700, h: 20 }; }
+function starRect() { return { x: ORB.cx - 74, y: ORB.cy - 74, w: 148, h: 148 }; }
+function corePlateRect() { return { x: ORB.cx - 156, y: ORB.cy + 85, w: 312, h: 54 }; }
 function furnitureRects(state) {
+  if (state.orbital) {
+    // v4.13: no rails, no legend, no overview panel on this frame —
+    // what still claims ground is the banner, the counts strip under
+    // it, the wind chip, the home star and her plate, the name plates
+    // the field itself seated, and the discovery card while it is up.
+    const rects = [bannerRect(), orbStripRect(), windChipRect(state), starRect(), corePlateRect()];
+    if (state.__orbPlates) rects.push(...state.__orbPlates);
+    if (state.card) rects.push(cardRect(state));
+    return rects;
+  }
   const rects = [
     bannerRect(),
     windChipRect(state),
-    state.orbital
-      ? { x: LEFT.x, y: LEFT.y, w: 158, h: LEFT.h }
-      : { x: LEFT.x, y: LEFT.y, w: LEFT.w, h: LEFT.h },
-    state.orbital
-      ? { x: VIEW.width - 166, y: RIGHT.y, w: 158, h: RIGHT.h }
-      : { x: RIGHT.x, y: RIGHT.y, w: RIGHT.w, h: RIGHT.h },
+    { x: LEFT.x, y: LEFT.y, w: LEFT.w, h: LEFT.h },
+    { x: RIGHT.x, y: RIGHT.y, w: RIGHT.w, h: RIGHT.h },
   ];
-  if (state.orbital) {
-    rects.push(legendRect(), overviewRect(), starRect(), corePlateRect());
-    if (state.__orbPlates) rects.push(...state.__orbPlates);
-  }
   if (state.card) rects.push(cardRect());
   return rects;
 }
@@ -927,8 +936,9 @@ function siteOccluded(ctx, state, site) {
 function drawRingLabels(ctx, state) {
   const sector = state.sector;
   if (!sector.origin || !sector.rings) return;
-  // The rails' inner margin: slimmer on the orbital chart (v4.12).
-  const railM = state.orbital ? 180 : 212;
+  // The rails' inner margin: on the orbital chart the rails are gone
+  // (v4.13), so a ring tag may ride nearly to the chart's own edge.
+  const railM = state.orbital ? 24 : 212;
   const o = sector.origin;
   for (const ring of sector.rings) {
     const label = `RING ${ring.n} · PAYS ×${ring.mult}`;
@@ -1384,7 +1394,10 @@ function drawChart(ctx, state) {
     if (sx < CHART.x - 30 || sx > CHART.x + CHART.w + 30 || sy < CHART.y - 30 || sy > CHART.y + CHART.h + 30) continue;
     const cw = 168;
     const sr = pano ? s.radius * pano.s : orb ? orbSiteR(state, s) : s.radius; // the disc's screen radius
-    let cx = Math.min(Math.max(sx - cw / 2, CHART.x + 202), CHART.x + CHART.w - cw - 202);
+    // v4.13: on the orbital chart there are no rails to clear — a
+    // callout may ride to within a breath of the chart's edge.
+    const cm = orb ? 12 : 202;
+    let cx = Math.min(Math.max(sx - cw / 2, CHART.x + cm), CHART.x + CHART.w - cw - cm);
     let cy = sy - sr - 58;
     if (cy < CHART.y + 4) cy = sy + sr + 8;
     const overlaps = () => placed.some((r) => cx < r.x + r.w && cx + cw > r.x && cy < r.y + r.h && cy + 50 > r.y);
@@ -1442,11 +1455,15 @@ function drawChart(ctx, state) {
 // chart): the worlds ride concentric rings around the home star — THE
 // FIRST LIGHT, the Kestrel's anchor — each main world a painted planet
 // with a name plate and one line of its own truth, the minor worlds as
-// painted discs on their bands, a legend and a sector overview in the
-// field's corners, and the Gate standing on the outer ring in its
-// portal light. Angle and ring are the true geography's; only the radius
-// is re-banded so the whole system fits one field (camera.js). Screen
-// space throughout: the chart's glass furniture rides over it unchanged.
+// painted discs on their bands, and the Gate standing on the outer ring
+// in its portal light. Angle and ring are the true geography's; only the
+// radius is re-banded so the whole system fits one field (camera.js).
+// Screen space throughout. v4.13 (Cio's word, 7 Dec: 'hapus aja banner
+// kiri dan kanan, fokus ke cincin dan planetnya'): the rails are gone
+// from this frame — no NAVIGATE list, no SELECTED SITE card, no legend,
+// no overview panel. The field is the whole chart; the counts the
+// overview carried ride as one slim strip under the sector banner, and
+// the selected world's truth rides as one slim chip at its shoulder.
 function orbMainSet(state) {
   const ship = state.ship;
   const set = new Set(state.sector.sites
@@ -1475,19 +1492,36 @@ function orbMainSet(state) {
 
 function orbSiteR(state, site) {
   if (state.__orbMain && state.__orbMain.has(site.id)) {
-    return site.type === 'cradle' ? 54 : 35 + (site.radius - 48) * 0.45;
+    // v4.13: with the rails gone the mains grow again — the named
+    // worlds are the picture now, and they stand dominant on it.
+    return site.type === 'cradle' ? 68 : 46 + (site.radius - 48) * 0.55;
   }
   // v4.11: a minor world keeps its own measure — the radius it was born
   // with (48–64 -> 9–12.5px) — and a scanned world stands a third larger
   // than a veiled one, so the small worlds read as planets, not pins.
   // v4.12: the widened field carries every measure up with it (48–64 ->
-  // 10.5–14.5px), the scanned third again on top.
-  const r = 10.5 + (site.radius - 48) * 0.25;
+  // 10.5–14.5px), the scanned third again on top. v4.13: the rail-less
+  // field carries them up once more (48–64 -> 12.5–16.9px).
+  const r = 12.5 + (site.radius - 48) * 0.28;
   return site.scanned ? r * 1.3 : r;
 }
 
+/** The selected world's chip (v4.13): the seat the folded SELECTED SITE
+ * card rides in — one slim glass at the chosen world's shoulder, below
+ * it where the field allows, above it where it does not. */
+function orbChipRect(state, site, p) {
+  const R = orbSiteR(state, site);
+  const w = 252, h = 40;
+  const x = Math.max(CHART.x + 10, Math.min(CHART.x + CHART.w - 10 - w, p.x - w / 2));
+  let y = p.y + R + 12;
+  if (y + h > CHART.y + CHART.h - 6) y = p.y - R - 12 - h;
+  return { x, y, w, h };
+}
+
 function drawOrbitalField(ctx, state) {
-  const F = { x: CHART.x + 158, y: CHART.y, w: CHART.w - 316, h: CHART.h };
+  // v4.13: the field is the whole chart — a breath of margin at its
+  // edges, and nothing else stands between the rings and the frame.
+  const F = { x: CHART.x + 8, y: CHART.y, w: CHART.w - 16, h: CHART.h };
   // The painted deep: the sector nebula laid over the field, pigment
   // banks in the vista's hand, and the one sun's grade — warm at the
   // west rim, indigo where the light gives out.
@@ -1533,8 +1567,16 @@ function drawOrbitalField(ctx, state) {
   // Positions: every site on its ring, nudged along the ring until its
   // disc clears the furniture — wholly in the open, never sliced.
   state.__orbMain = orbMainSet(state);
-  const keep = [bannerRect(), windChipRect(state), legendRect(), overviewRect(), starRect(), corePlateRect()];
-  if (state.card) keep.push(cardRect());
+  state.__orbChip = null;
+  // v4.13: the furniture is a handful of pieces now, each with its
+  // weight — the star, her plate and the discovery card are the last
+  // ground a world may ever cover; the banner, the strip and the wind
+  // chip yield a least-bad seat where a ring offers nothing cleaner.
+  const keep = [
+    [bannerRect(), 1], [orbStripRect(), 1], [windChipRect(state), 1],
+    [starRect(), 100], [corePlateRect(), 100],
+  ];
+  if (state.card) keep.push([cardRect(state), 100]);
   const pos = new Map();
   const origin = state.sector.origin;
   const seat = (site, extra) => {
@@ -1546,10 +1588,10 @@ function drawOrbitalField(ctx, state) {
       const box = { x: p[0] - r - 3, y: p[1] - r - 3, w: (r + 3) * 2, h: (r + 3) * 2 };
       // v4.11: with ten mains standing, a crowded ring may offer no
       // wholly clear seat — so the search keeps the least-bad angle,
-      // weighted so the star and her plate (keep[4], keep[5]) and the
-      // card are the last ground a world may ever cover.
+      // weighted so the star and her plate and the card are the last
+      // ground a world may ever cover.
       let score = 0;
-      keep.forEach((rc, i) => { if (rectsHit(box, rc)) score += i >= 4 ? 100 : 1; });
+      for (const [rc, wt] of keep) if (rectsHit(box, rc)) score += wt;
       for (const rc of extra) if (rectsHit(box, rc)) score += 10;
       if (score === 0) { bestP = p; break; }
       if (score < bestScore) { bestScore = score; bestP = p; }
@@ -1573,6 +1615,12 @@ function drawOrbitalField(ctx, state) {
   const selSite = mainsOrdered.find((s) => s.id === state.selected);
   const cradleSite = mainsOrdered.find((s) => s.type === 'cradle');
   if (selSite) seatMain(selSite);
+  // The selected world's chip claims its ground as soon as its world is
+  // seated — every later seat, main and minor alike, keeps clear of it.
+  if (selSite) {
+    state.__orbChip = orbChipRect(state, selSite, pos.get(selSite.id));
+    keep.push([state.__orbChip, 100]);
+  }
   if (cradleSite && cradleSite !== selSite) seatMain(cradleSite);
   for (const site of mainsOrdered) {
     if (site === selSite || site === cradleSite) continue;
@@ -1613,26 +1661,27 @@ function drawOrbitalField(ctx, state) {
 
   // The home star: halo, glow and a burning heart, with her name on a
   // banner plate beneath — every ring is measured from her light.
+  // v4.13: she grows with the field she now holds alone.
   const pulse = 0.8 + 0.2 * Math.sin(state.time * 1.8);
-  let cg = ctx.createRadialGradient(ORB.cx, ORB.cy, 6, ORB.cx, ORB.cy, 150);
+  let cg = ctx.createRadialGradient(ORB.cx, ORB.cy, 6, ORB.cx, ORB.cy, 185);
   cg.addColorStop(0, `rgba(255, 190, 90, ${0.40 * pulse})`);
   cg.addColorStop(0.5, `rgba(255, 140, 50, ${0.14 * pulse})`);
   cg.addColorStop(1, 'rgba(255, 140, 50, 0)');
   ctx.fillStyle = cg;
-  ctx.beginPath(); ctx.arc(ORB.cx, ORB.cy, 150, 0, Math.PI * 2); ctx.fill();
-  cg = ctx.createRadialGradient(ORB.cx - 8, ORB.cy - 8, 2, ORB.cx, ORB.cy, 40);
+  ctx.beginPath(); ctx.arc(ORB.cx, ORB.cy, 185, 0, Math.PI * 2); ctx.fill();
+  cg = ctx.createRadialGradient(ORB.cx - 10, ORB.cy - 10, 2, ORB.cx, ORB.cy, 50);
   cg.addColorStop(0, '#FFF7E0');
   cg.addColorStop(0.45, '#FFD98A');
   cg.addColorStop(0.8, '#FF9A3C');
   cg.addColorStop(1, 'rgba(255, 122, 30, 0.55)');
   ctx.fillStyle = cg;
-  ctx.beginPath(); ctx.arc(ORB.cx, ORB.cy, 40, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(ORB.cx, ORB.cy, 50, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = 'rgba(255, 214, 150, 0.65)';
   ctx.lineWidth = 1.4;
-  ctx.beginPath(); ctx.arc(ORB.cx, ORB.cy, 48 + Math.sin(state.time * 2) * 1.5, 0, Math.PI * 2); ctx.stroke();
-  bannerPlate(ctx, ORB.cx, ORB.cy + 90, 264, 46, PALETTE.gold);
-  text(ctx, 'THE FIRST LIGHT', ORB.cx, ORB.cy + 92, FONT(14), PALETTE.gold, 'center');
-  text(ctx, "THE KESTREL'S HOME STAR", ORB.cx, ORB.cy + 106, SANS(8), PALETTE.road, 'center');
+  ctx.beginPath(); ctx.arc(ORB.cx, ORB.cy, 60 + Math.sin(state.time * 2) * 1.5, 0, Math.PI * 2); ctx.stroke();
+  bannerPlate(ctx, ORB.cx, ORB.cy + 112, 300, 50, PALETTE.gold);
+  text(ctx, 'THE FIRST LIGHT', ORB.cx, ORB.cy + 115, FONT(16), PALETTE.gold, 'center');
+  text(ctx, "THE KESTREL'S HOME STAR", ORB.cx, ORB.cy + 131, SANS(9), PALETTE.road, 'center');
 
   // Sites: minor worlds first, then the Kestrel at the selected world's
   // shoulder, then the mains with their plates.
@@ -1643,7 +1692,7 @@ function drawOrbitalField(ctx, state) {
   if (sel && pos.get(sel.id)) {
     const sp = pos.get(sel.id);
     const sr2 = orbSiteR(state, sel);
-    drawSprite(ctx, 'kestrel', sp.x - sr2 - 16, sp.y - sr2 - 12, 44, -0.5);
+    drawSprite(ctx, 'kestrel', sp.x - sr2 - 20, sp.y - sr2 - 14, 52, -0.5);
   }
   for (const site of mains) drawOrbSite(ctx, state, site, pos.get(site.id), true);
   drawOrbPlates(ctx, state, mains, pos);
@@ -1663,8 +1712,8 @@ function drawOrbitalField(ctx, state) {
     }
   }
 
-  drawOrbitalLegend(ctx, state);
-  drawOrbitalOverview(ctx, state);
+  drawOrbStrip(ctx, state);
+  drawOrbSelectedChip(ctx, state, sel, pos);
 }
 
 function drawOrbSite(ctx, state, site, p, main) {
@@ -1743,8 +1792,9 @@ function drawOrbSite(ctx, state, site, p, main) {
 }
 
 function drawOrbPlates(ctx, state, mains, pos) {
-  const keep = [bannerRect(), windChipRect(state), legendRect(), overviewRect(), starRect(), corePlateRect()];
-  if (state.card) keep.push(cardRect());
+  const keep = [bannerRect(), orbStripRect(), windChipRect(state), starRect(), corePlateRect()];
+  if (state.card) keep.push(cardRect(state));
+  if (state.__orbChip) keep.push(state.__orbChip);
   const placed = [];
   const plates = [];
   // The Gate's plate first — the run's end claims its ground before the rest.
@@ -1793,7 +1843,7 @@ function drawOrbPlates(ctx, state, mains, pos) {
     ];
     const discs = mains.filter((m) => m.id !== site.id)
       .map((m) => { const q = pos.get(m.id); const mr = orbSiteR(state, m); return { x: q.x - mr - 4, y: q.y - mr - 4, w: (mr + 4) * 2, h: (mr + 4) * 2 }; });
-    const inField = (b) => b.x >= CHART.x + 164 && b.x + b.w <= CHART.x + CHART.w - 164
+    const inField = (b) => b.x >= CHART.x + 10 && b.x + b.w <= CHART.x + CHART.w - 10
       && b.y >= CHART.y + 2 && b.y + b.h <= CHART.y + CHART.h - 2;
     let spot = null;
     for (const strict of [true, false]) {
@@ -1808,7 +1858,7 @@ function drawOrbPlates(ctx, state, mains, pos) {
         if (strict && keep.some(hit)) continue;
         // Even at the last resort the star and her plate are sacred:
         // a name plate may cross the halo, never the sun herself.
-        if (!strict && [bannerRect(), starRect(), corePlateRect(), ...(state.card ? [cardRect()] : [])].some(hit)) continue;
+        if (!strict && [bannerRect(), orbStripRect(), starRect(), corePlateRect(), ...(state.card ? [cardRect(state)] : []), ...(state.__orbChip ? [state.__orbChip] : [])].some(hit)) continue;
         spot = b;
         break;
       }
@@ -1816,9 +1866,15 @@ function drawOrbPlates(ctx, state, mains, pos) {
     }
     if (!spot) {
       // Last resort: the name alone, seated just clear of the disc.
-      ctx.font = SANS(12);
-      const nw = Math.min(252, Math.ceil(ctx.measureText(lines[0].t).width) + 20);
-      const b = { x: Math.max(CHART.x + 164, Math.min(CHART.x + CHART.w - 164 - nw, p.x - nw / 2)), y: p.y - R - 30, w: nw, h: 24 };
+      // v4.13: with the NAVIGATE rail gone, the fallback keeps the
+      // world's truth line too — a name with no number under it is
+      // only half of what the rail used to carry.
+      const kept = lines.slice(0, site.type === 'cradle' ? 1 : 2);
+      let nw = 0;
+      for (const ln of kept) { ctx.font = ln.f; nw = Math.max(nw, ctx.measureText(ln.t).width); }
+      nw = Math.min(252, Math.ceil(nw) + 20);
+      const kh = kept.length * 15 + 13;
+      const b = { x: Math.max(CHART.x + 10, Math.min(CHART.x + CHART.w - 10 - nw, p.x - nw / 2)), y: p.y - R - 6 - kh, w: nw, h: kh };
       if (b.y < CHART.y + 2) b.y = p.y + R + 6;
       // v4.11: ten plates stand on this chart now — a name-only plate
       // slides along its row rather than lie across a plate seated
@@ -1828,10 +1884,10 @@ function drawOrbPlates(ctx, state, mains, pos) {
         if (!hit) break;
         const dir = (b.x + b.w / 2) < (hit.x + hit.w / 2) ? -1 : 1;
         b.x += dir * (Math.min(b.x + b.w, hit.x + hit.w) - Math.max(b.x, hit.x) + 4);
-        b.x = Math.max(CHART.x + 164, Math.min(CHART.x + CHART.w - 164 - nw, b.x));
+        b.x = Math.max(CHART.x + 10, Math.min(CHART.x + CHART.w - 10 - nw, b.x));
       }
       spot = b;
-      lines = [lines[0]];
+      lines = kept;
     }
     const hh = lines.length * 15 + 13;
     spot.h = hh;
@@ -1854,66 +1910,42 @@ function drawOrbPlates(ctx, state, mains, pos) {
   state.__orbPlates = plates;
 }
 
-function drawOrbitalLegend(ctx, state) {
-  // v4.12: the glass shrinks to its words — tighter rows, smaller marks —
-  // so the field, not the furniture, holds the frame's west.
-  const r = legendRect();
-  glass(ctx, r.x, r.y, r.w, r.h, PALETTE.glassSoft, 10);
-  text(ctx, 'LEGEND', r.x + 12, r.y + 17, SANS(11), PALETTE.gold);
-  const rows = [
-    ['ship', 'YOUR SHIP — THE KESTREL'],
-    ['terran', 'WORLD'],
-    ['relic', 'STATION'],
-    ['veiled', 'VEILED — UNSCANNED'],
-    ['cradle', 'THE GATE'],
-    ['hazard', 'HAZARD — BITES TODAY'],
-    ['surveyed', 'SURVEYED'],
-  ];
-  rows.forEach(([kind, label], i) => {
-    const cy = r.y + 33 + i * 13.5;
-    const ix = r.x + 17;
-    if (kind === 'ship') drawSprite(ctx, 'kestrel', ix, cy, 20, 0);
-    else if (kind === 'hazard') {
-      ctx.fillStyle = '#B03024';
-      ctx.beginPath(); ctx.arc(ix, cy, 6, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#FFD9D4'; ctx.lineWidth = 1; ctx.stroke();
-      text(ctx, '!', ix, cy + 2.5, SANS(8), '#FFFFFF', 'center');
-    } else if (kind === 'surveyed') {
-      ctx.fillStyle = PALETTE.green;
-      ctx.beginPath(); ctx.arc(ix, cy, 6, 0, Math.PI * 2); ctx.fill();
-      text(ctx, '✓', ix, cy + 2.5, SANS(8), '#041A38', 'center');
-    } else if (kind === 'veiled') drawSprite(ctx, 'veiled1', ix, cy, 18, 0);
-    else drawSprite(ctx, kind, ix, cy, 18, 0);
-    text(ctx, label, r.x + 33, cy + 3, SANS(8), PALETTE.pale);
-  });
-}
-
-function drawOrbitalOverview(ctx, state) {
-  // v4.12: the same six rows in a shallower glass — spacing tightened,
-  // the miniature shrunk — the counts unchanged, the field's east freed.
-  const r = overviewRect();
-  glass(ctx, r.x, r.y, r.w, r.h, PALETTE.glassSoft, 10);
-  text(ctx, 'SECTOR OVERVIEW', r.x + 12, r.y + 17, SANS(11), PALETTE.gold);
-  // The system in miniature: three rings and a heart, at the panel's right.
-  const gx = r.x + r.w - 27, gy = r.y + 29;
-  for (const rr of [14, 9.5, 5]) {
-    ctx.strokeStyle = 'rgba(140, 210, 255, 0.5)';
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.ellipse(gx, gy, rr, rr * ORB.squash, 0, 0, Math.PI * 2); ctx.stroke();
-  }
-  ctx.fillStyle = PALETTE.gold;
-  ctx.beginPath(); ctx.arc(gx, gy, 2.2, 0, Math.PI * 2); ctx.fill();
+function drawOrbStrip(ctx, state) {
+  // v4.13: the SECTOR OVERVIEW's six rows folded into one line of glass
+  // under the sector banner — every count the panel carried, in a
+  // single breath, riding the field's own sky instead of its east edge.
   let hz = 0;
   for (const s of state.sector.sites) if (hazardActive(state, s)) hz += 1;
-  const rows = [
-    `${state.sector.sites.length} SITES · ${TOTAL_ZONES} ZONES`,
-    `${TOTAL_KINDS} FINDS · ${TOTAL_MATERIALS} MATERIALS`,
-    `${FAMILIES.length * SURFACE.variants} SURFACES · ${ECON.dayLimit} DAYS`,
-    `DISCOVERIES ${discoveryCount(state)} / ${ECON.targetDiscoveries}`,
-    `HAZARDS TODAY ${hz}`,
-    `${sitesStanding(state.sector)} / ${state.sector.sites.length} STAND · DAY ${state.day}`,
-  ];
-  rows.forEach((t, i) => text(ctx, t, r.x + 12, r.y + 44 + i * 14.5, SANS(10), i === 4 && hz > 0 ? PALETTE.red : PALETTE.pale));
+  const t = `${state.sector.sites.length} SITES · ${TOTAL_ZONES} ZONES · ${TOTAL_KINDS} FINDS · ${TOTAL_MATERIALS} MATERIALS · ${FAMILIES.length * SURFACE.variants} SURFACES · DISCOVERIES ${discoveryCount(state)}/${ECON.targetDiscoveries} · HAZARDS TODAY ${hz}`;
+  ctx.font = SANS(10.5);
+  const w = Math.ceil(ctx.measureText(t).width) + 28;
+  const r = orbStripRect();
+  labelGlass(ctx, ORB.cx - w / 2, r.y, w, r.h, PALETTE.glassSoft);
+  text(ctx, t, ORB.cx, r.y + 14, SANS(10.5), PALETTE.pale, 'center');
+}
+
+function drawOrbSelectedChip(ctx, state, sel, pos) {
+  // v4.13: the SELECTED SITE card folded into one slim chip at the
+  // chosen world's shoulder — its name and standing on one line, its
+  // distance and the price of the jump and the landing on the other.
+  // The seat was claimed before the other worlds seated (orbChipRect),
+  // so the chip never lies across a main world or a plate.
+  if (!sel || !state.__orbChip) return;
+  const p = pos.get(sel.id);
+  if (!p) return;
+  const r = state.__orbChip;
+  const card = siteCard(state, sel);
+  const status = sel.swallowed ? 'TAKEN BY THE STORM'
+    : card.docked ? (sel.landed && sel.type !== 'cradle' ? 'DOCKED — SURVEYED ✓' : 'DOCKED')
+    : 'SELECTED';
+  labelGlass(ctx, r.x, r.y, r.w, r.h, PALETTE.gold);
+  ctx.font = SANS(10.5);
+  let l1 = `${sel.name} — ${status}`;
+  while (ctx.measureText(l1).width > r.w - 20 && l1.length > 4) l1 = l1.slice(0, -4) + '…';
+  text(ctx, l1, r.x + 10, r.y + 16, SANS(10.5), PALETTE.cream);
+  const land = sel.landed && sel.type !== 'cradle' && !sel.swallowed
+    ? `LAND ${landCostFor(state, sel)} FUEL` : 'LAND — DOCK FIRST';
+  text(ctx, `DIST ${card.distance} KM · JUMP ${card.jumpFuel} FUEL · ${land}`, r.x + 10, r.y + 31, SANS(9), PALETTE.pale);
 }
 
 // ---- HUD: the orbital pills (v4.10) --------------------------------------------
@@ -2439,9 +2471,50 @@ export function drawDiscoveryCard(ctx, state) {
   const card = state.card;
   if (!card) return;
   const d = card.entry;
+  const fade = card.t > 5 ? Math.max(0, 1 - (card.t - 5)) : 1;
+  if (state.orbital) {
+    // v4.13: on the orbital chart the card rides small in the field's
+    // south-east corner (cardRect seats it) — the same discovery, the
+    // same words, on a third of the ground, so no main world lies
+    // under it and the system stays the picture.
+    const w = 300, h = 104;
+    const x = VIEW.width - 8 - w, y = CHART.y + CHART.h - 8 - h;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, fade + 0.15);
+    panel(ctx, x, y, w, h, PALETTE.gold);
+    bannerPlate(ctx, x + w / 2, y, 150, 20, PALETTE.gold);
+    text(ctx, '✦ DISCOVERY ✦', x + w / 2, y + 3, SANS(9), PALETTE.gold, 'center');
+    text(ctx, 'CLICK TO FILE IT', x + w - 10, y + 16, SANS(8), PALETTE.road, 'right');
+    if (d.kindLabel) text(ctx, `ATLAS — ${d.kindLabel}`, x + w - 10, y + 29, SANS(8), PALETTE.gold, 'right');
+    ctx.fillStyle = 'rgba(1, 85, 144, 0.6)';
+    ctx.fillRect(x + 10, y + 14, 60, 60);
+    ctx.strokeStyle = PALETTE.panelEdge;
+    ctx.strokeRect(x + 10.5, y + 14.5, 59, 59);
+    if (d.sprite) drawSprite(ctx, d.sprite, x + 40, y + 44, 52, 0);
+    ctx.font = FONT(15);
+    let nm = d.name;
+    while (ctx.measureText(nm).width > w - 92 && nm.length > 4) nm = nm.slice(0, -4) + '…';
+    text(ctx, nm, x + 80, y + 36, FONT(15), PALETTE.cream);
+    const rar = RARITY[d.rarity] || RARITY.COMMON;
+    ctx.fillStyle = 'rgba(4, 26, 56, 0.9)';
+    const rw = 12 + rar.label.length * 6.8;
+    ctx.fillRect(x + 80, y + 44, rw, 15);
+    ctx.strokeStyle = rar.color;
+    ctx.lineWidth = 1.1;
+    ctx.strokeRect(x + 80.5, y + 44.5, rw - 1, 14);
+    text(ctx, rar.label, x + 86, y + 55, SANS(9), rar.color);
+    text(ctx, `at ${d.site} · DAY ${d.day}`, x + 86 + rw, y + 55, SANS(9), PALETTE.road);
+    const textEnd = wrapText(ctx, d.text, x + 80, y + 71, w - 90, 10.5, SANS(8.5, false), PALETTE.pale);
+    const payoff = d.science > 0 && d.effect && d.effect !== `+${d.science} SCIENCE`
+      ? `SCIENCE +${d.science} · ${d.effect}`
+      : (d.effect || `SCIENCE +${d.science || 0}`);
+    text(ctx, payoff, x + 80, Math.min(textEnd + 13, y + h - 7), SANS(9), PALETTE.gold);
+    ctx.restore();
+    reg(state, 'card', x, y, w, h);
+    return;
+  }
   const w = 470, h = 158;
   const x = (VIEW.width - w) / 2, y = VIEW.height - SHOP.h - h - 14;
-  const fade = card.t > 5 ? Math.max(0, 1 - (card.t - 5)) : 1;
   ctx.save();
   ctx.globalAlpha = Math.min(1, fade + 0.15);
   panel(ctx, x, y, w, h, PALETTE.gold);
@@ -3365,8 +3438,15 @@ export function drawGame(ctx, state) {
   }
   drawNebula(ctx, state);
   drawChart(ctx, state);
-  drawLeftPanel(ctx, state);
-  drawRightPanel(ctx, state);
+  // v4.13: the orbital chart carries no rails — the NAVIGATE list and
+  // the SELECTED SITE card are gone from this frame, their truth folded
+  // into the field itself (the plates carry the prices, the strip the
+  // counts, the chip the chosen world). Every other frame keeps its
+  // rails, line for line.
+  if (!state.orbital) {
+    drawLeftPanel(ctx, state);
+    drawRightPanel(ctx, state);
+  }
   if (state.orbital) drawHudPills(ctx, state); else drawHud(ctx, state);
   drawShop(ctx, state);
   drawDiscoveryCard(ctx, state);

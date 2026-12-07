@@ -30,10 +30,13 @@ export function snapCamera(state) {
 // from it, so no rule, number or save can move. v4.12 (Cio's word, 7 Dec:
 // the panels ate the planets' room) widens the system — slimmer rails
 // free the field's flanks, the bands stretch and the squash eases, so
-// the worlds stand larger on a broader field.
+// the worlds stand larger on a broader field. v4.13 (Cio's word, 7 Dec:
+// 'hapus aja banner kiri dan kanan, fokus ke cincin dan planetnya') takes
+// the rails away altogether — the field is the whole chart, the bands
+// stretch to its edges and the squash eases again to hold the height.
 export const ORB = {
-  cx: 640, cy: 405, squash: 0.72,
-  bands: [[100, 170], [170, 242], [242, 316], [316, 390]],
+  cx: 640, cy: 405, squash: 0.68,
+  bands: [[112, 196], [196, 282], [282, 366], [366, 448]],
 };
 
 /** A world point's orbital seat at an explicit angle (the nudge pass turns it). */
