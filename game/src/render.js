@@ -996,7 +996,11 @@ function drawChart(ctx, state) {
   ctx.save();
   ctx.beginPath();
   ctx.rect(CHART.x, CHART.y, CHART.w, CHART.h);
-  ctx.clip();
+  // v4.14: the orbital field is NOT clipped to the chart rect — its sky
+  // must run to the frame's own edges, or the chart reads as a pasted
+  // poster. Everything the orbital branch draws is seated inside the
+  // frame by construction; the world-space chart keeps its clip.
+  if (!orb) ctx.clip();
   // ---- world space: everything below is drawn in world coordinates under
   // the camera transform, so the sector pans beneath the fixed chart frame.
   // A staged panorama (v4.9) trades the camera for the whole-sector fit:
@@ -1519,16 +1523,14 @@ function orbChipRect(state, site, p) {
 }
 
 function drawOrbitalField(ctx, state) {
-  // v4.13: the field is the whole chart — a breath of margin at its
-  // edges, and nothing else stands between the rings and the frame.
-  const F = { x: CHART.x + 8, y: CHART.y, w: CHART.w - 16, h: CHART.h };
-  // The painted deep: the sector nebula laid over the field, pigment
-  // banks in the vista's hand, and the one sun's grade — warm at the
-  // west rim, indigo where the light gives out.
-  ctx.fillStyle = PALETTE.deep;
-  ctx.fillRect(F.x, F.y, F.w, F.h);
-  const neb = sprite('nebula');
-  if (neb) ctx.drawImage(neb, F.x, F.y, F.w, F.h);
+  // v4.14 (Cio's word, 7 Dec): no pasted poster. drawNebula has already
+  // laid the one nebula over the whole frame; the field no longer
+  // repaints it squeezed into the chart rect. Its own weather — pigment
+  // banks, the sun's grade, stars, the storm's breath — is laid over
+  // the FULL frame instead (the orbital field rides unclipped), dimmed
+  // softly behind the HUD and the bottom bar so their words stay
+  // sharp. One space, edge to edge, no seam anywhere.
+  const F = { x: 0, y: 0, w: VIEW.width, h: VIEW.height };
   puffs(ctx, F.x + 150, F.y + 110, 300, 401, ['rgba(122, 60, 200, 0.13)', 'rgba(64, 40, 140, 0.11)'], 7);
   puffs(ctx, F.x + F.w - 140, F.y + F.h - 120, 320, 409, ['rgba(170, 40, 150, 0.11)', 'rgba(52, 30, 120, 0.11)'], 7);
   puffs(ctx, F.x + F.w - 170, F.y + 90, 250, 419, ['rgba(255, 120, 50, 0.10)', 'rgba(40, 140, 255, 0.10)'], 6);
@@ -1552,17 +1554,25 @@ function drawOrbitalField(ctx, state) {
     ctx.fillRect(sx, sy, i % 11 === 0 ? 2.4 : 1.4, i % 11 === 0 ? 2.4 : 1.4);
   }
   ctx.restore();
+  // A soft dimming behind the HUD pills and the bottom bar — gradients
+  // only, melting into the field long before the rings begin.
+  const dim = (y, a0, a1) => {
+    const g = ctx.createLinearGradient(0, y, 0, y + 132);
+    g.addColorStop(0, `rgba(4, 6, 24, ${a0})`);
+    g.addColorStop(1, `rgba(4, 6, 24, ${a1})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, y, F.w, 132);
+  };
+  dim(0, 0.40, 0);
+  dim(F.h - 132, 0, 0.44);
   // The storm's mist on the west rim: the front stands at the sector's
   // edge (the bottom bar carries its words) — a violet breath against
-  // the field's left edge, and its rim light.
+  // the frame's left edge, its hard rim line gone with the poster.
   const sm = ctx.createLinearGradient(F.x, 0, F.x + 120, 0);
   sm.addColorStop(0, 'rgba(40, 20, 80, 0.42)');
   sm.addColorStop(1, 'rgba(40, 20, 80, 0)');
   ctx.fillStyle = sm;
   ctx.fillRect(F.x, F.y, 120, F.h);
-  ctx.strokeStyle = 'rgba(168, 128, 235, 0.35)';
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(F.x + 3, F.y + 10); ctx.lineTo(F.x + 3, F.y + F.h - 10); ctx.stroke();
 
   // Positions: every site on its ring, nudged along the ring until its
   // disc clears the furniture — wholly in the open, never sliced.
