@@ -10,7 +10,7 @@ import { drawSprite, surfaceBackdrop, groundStrip } from './sprites.js';
 import { RARITY, discoveryCount } from './discoveries.js';
 import { groundH, returnCost, atLander, FIND_ICONS, surfaceThemeFor } from './surface.js';
 import { kindsMet, TOTAL_KINDS } from './atlas.js';
-import { materialsBanked, materialKinds, TOTAL_MATERIALS } from './materials.js';
+import { materialsBanked, materialKinds, TOTAL_MATERIALS, materialFor } from './materials.js';
 import { finalScore, gradeFor } from './economy.js';
 import { zonesCharted, TOTAL_ZONES } from './zones.js';
 import { text, button, reg, drawDiscoveryCard, drawFindIcon, HAS_TOUCH } from './render.js';
@@ -297,6 +297,247 @@ function drawGradePanel(ctx, state) {
   text(ctx, `FINDS ${state.artifacts || 0} · MATERIALS ${materialsBanked(state)} (${materialKinds(state)}/${TOTAL_MATERIALS} KINDS)`, x + 16, y + 100, SANS(11), PALETTE.cream);
   text(ctx, `SURFACES ${Object.keys(state.surfVisits || {}).length} · DAY ${state.day} / ${ECON.dayLimit} · FUEL ${Math.floor(state.fuel)} / ${state.fuelCap}`, x + 16, y + 120, SANS(11), PALETTE.cream);
   text(ctx, `STORM TOOK ${taken} · ZONES ${zonesCharted(state)} / ${TOTAL_ZONES}`, x + 16, y + 138, SANS(11), PALETTE.road);
+}
+
+/** A hex colour taken toward grey and dimmed — the same painting with
+ * the light gone out of it, for a material the hold does not carry. */
+function desat(hex) {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const lum = Math.round(0.35 * r + 0.5 * g + 0.15 * b);
+  const mix = (c) => Math.round((c + (lum - c) * 0.88) * 0.8);
+  return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
+}
+
+/** A material kind's finish — body, light and dark of the substance its
+ * name names (brass is brass, echo crystal violet, ice its own blue),
+ * falling back to the world's own tones for the kinds unnamed here. */
+function matFinish(name, theme) {
+  const n = name.toUpperCase();
+  if (n.includes('OBSIDIAN') || n.includes('COAL')) return ['#241D33', '#7A639E', '#070510'];
+  if (n.includes('ECHO')) return ['#8A6FE8', '#DCCBFF', '#3A2470'];
+  if (n.includes('ICE') || n.includes('RIME') || n.includes('FROST') || n.includes('SLEET') || n.includes('GLACIER') || n.includes('WINTER')) return ['#AEEBFF', '#FFFFFF', '#3E7CA8'];
+  if (n.includes('BRASS')) return ['#C9973F', '#FFE6A8', '#6E4A12'];
+  if (n.includes('COPPER') || n.includes('BRONZE')) return ['#B26A34', '#F4BC8A', '#5A3010'];
+  if (n.includes('GOLD')) return ['#D9A92C', '#FFEF9E', '#7A5A0C'];
+  if (n.includes('SILVER')) return ['#BCC9D8', '#F6FAFF', '#5C7186'];
+  if (n.includes('STEEL') || n.includes('IRON')) return ['#93A8BC', '#EAF4FC', '#42566A'];
+  if (n.includes('CRYSTAL') || n.includes('GLASS') || n.includes('DIAMOND')) return ['#7FD0E4', '#EAFBFF', '#2C6E88'];
+  if (n.includes('AMBER') || n.includes('RESIN')) return ['#D9822B', '#FFD98F', '#7A3E08'];
+  if (n.includes('PEARL')) return ['#EFE6DA', '#FFFFFF', '#9A8C7C'];
+  if (n.includes('WAX')) return ['#E4C98F', '#FFF3D0', '#96742F'];
+  if (n.includes('OIL') || n.includes('DEW')) return ['#D9B23C', '#FFEC9E', '#7A5E0C'];
+  if (n.includes('LEAF') || n.includes('SILK') || n.includes('WOOL') || n.includes('FIBRE') || n.includes('KELP') || n.includes('FERN')) return ['#5FA84E', '#C4F2A8', '#26541C'];
+  if (n.includes('CORAL')) return ['#E87A5A', '#FFC4A8', '#8E3A22'];
+  if (n.includes('BONE') || n.includes('IVORY') || n.includes('VELLUM')) return ['#E2D6BC', '#FFFBEF', '#8A7A58'];
+  if (n.includes('WOOD') || n.includes('OAK')) return ['#8A5A30', '#D9A869', '#42260E'];
+  return [theme.icon, theme.accent, theme.mid];
+}
+
+/** A material kind's silhouette, again from its name: a plate is a slab,
+ * an astrolabe a ring, wire a coil — one painted emblem per substance. */
+function matShape(name) {
+  const n = name.toUpperCase();
+  if (n.includes('ASTROLABE')) return 'ring';
+  if (n.includes('PLATE')) return 'slab';
+  if (n.includes('WIRE') || n.includes('FIBRE') || n.includes('WOOL') || n.includes('SILK')) return 'coil';
+  if (n.includes('INGOT')) return 'ingot';
+  if (n.includes('SEAL') || n.includes('WAX')) return 'seal';
+  if (n.includes('CRYSTAL') || n.includes('GLASS') || n.includes('DIAMOND')) return 'crystal';
+  if (n.includes('PEARL') || n.includes('CELL') || n.includes('CORE')) return 'orb';
+  if (n.includes('AMBER') || n.includes('RESIN') || n.includes('OIL') || n.includes('DEW') || n.includes('HEART')) return 'drop';
+  return 'chunk';
+}
+
+/** One material icon, painted — gradient body, facets, rim light and,
+ * when the hold carries the kind, the glints of a thing in hand. In
+ * grey it is the same painting desaturated: the shape stays readable,
+ * the colour is what is missing. */
+function drawMaterialIcon(ctx, name, cx, cy, r, theme, got) {
+  let [body, light, dark] = matFinish(name, theme);
+  if (!got) { body = desat(body); light = desat(light); dark = desat(dark); }
+  const shape = matShape(name);
+  ctx.save();
+  ctx.fillStyle = 'rgba(1, 6, 18, 0.45)';
+  ctx.beginPath(); ctx.ellipse(cx, cy + r * 0.95, r * 0.8, r * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+  const vgrad = () => {
+    const g = ctx.createLinearGradient(cx - r * 0.4, cy - r, cx + r * 0.3, cy + r);
+    g.addColorStop(0, light); g.addColorStop(0.45, body); g.addColorStop(1, dark);
+    return g;
+  };
+  const poly = (pts, fill) => {
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+    ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill();
+  };
+  const glint = (gx, gy, gr) => {
+    ctx.beginPath();
+    ctx.moveTo(gx, gy - gr); ctx.quadraticCurveTo(gx, gy, gx + gr, gy);
+    ctx.quadraticCurveTo(gx, gy, gx, gy + gr); ctx.quadraticCurveTo(gx, gy, gx - gr, gy);
+    ctx.quadraticCurveTo(gx, gy, gx, gy - gr);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'; ctx.fill();
+  };
+  if (shape === 'slab') {
+    poly([[cx - r, cy - r * 0.42], [cx + r * 0.92, cy - r * 0.66], [cx + r, cy + r * 0.5], [cx - r * 0.92, cy + r * 0.72]], vgrad());
+    poly([[cx - r * 0.78, cy - r * 0.3], [cx + r * 0.72, cy - r * 0.48], [cx + r * 0.78, cy + r * 0.36], [cx - r * 0.72, cy + r * 0.52]], 'rgba(255, 255, 255, 0.16)');
+    ctx.fillStyle = dark;
+    for (const [rx, ry] of [[-0.68, -0.28], [0.62, -0.4], [-0.6, 0.42], [0.68, 0.3]]) {
+      ctx.beginPath(); ctx.arc(cx + rx * r, cy + ry * r, r * 0.09, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (shape === 'coil') {
+    const g = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.1, cx, cy, r * 1.05);
+    g.addColorStop(0, light); g.addColorStop(0.55, body); g.addColorStop(1, dark);
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.98, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+    for (let k = 0; k < 3; k += 1) {
+      ctx.beginPath(); ctx.arc(cx, cy, r * (0.78 - k * 0.2), 0, Math.PI * 2);
+      ctx.strokeStyle = k % 2 ? 'rgba(255, 255, 255, 0.30)' : 'rgba(0, 0, 0, 0.30)';
+      ctx.lineWidth = 1.3; ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.17, 0, Math.PI * 2); ctx.fillStyle = light; ctx.fill();
+  } else if (shape === 'ingot') {
+    poly([[cx - r * 0.52, cy - r * 0.62], [cx + r * 0.52, cy - r * 0.62], [cx + r, cy + r * 0.58], [cx - r, cy + r * 0.58]], vgrad());
+    poly([[cx - r * 0.52, cy - r * 0.62], [cx + r * 0.52, cy - r * 0.62], [cx + r * 0.66, cy - r * 0.3], [cx - r * 0.66, cy - r * 0.3]], 'rgba(255, 255, 255, 0.38)');
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.28)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(cx, cy - r * 0.3); ctx.lineTo(cx + r * 0.1, cy + r * 0.55); ctx.stroke();
+  } else if (shape === 'crystal') {
+    poly([[cx - r * 0.2, cy + r * 0.8], [cx - r * 0.95, cy + r * 0.3], [cx - r * 0.62, cy - r * 0.35], [cx - r * 0.28, cy + r * 0.05]], dark);
+    poly([[cx, cy - r * 1.08], [cx + r * 0.62, cy + r * 0.22], [cx + r * 0.34, cy + r * 0.85], [cx - r * 0.36, cy + r * 0.85], [cx - r * 0.64, cy + r * 0.05]], vgrad());
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(cx, cy - r * 1.02); ctx.lineTo(cx - r * 0.02, cy + r * 0.8); ctx.stroke();
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+    ctx.beginPath(); ctx.moveTo(cx - r * 0.64, cy + r * 0.05); ctx.lineTo(cx + r * 0.62, cy + r * 0.22); ctx.stroke();
+  } else if (shape === 'drop') {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r * 1.02);
+    ctx.bezierCurveTo(cx + r * 0.88, cy + r * 0.05, cx + r * 0.66, cy + r * 0.88, cx, cy + r * 0.92);
+    ctx.bezierCurveTo(cx - r * 0.66, cy + r * 0.88, cx - r * 0.88, cy + r * 0.05, cx, cy - r * 1.02);
+    ctx.fillStyle = vgrad(); ctx.fill();
+    const glow = ctx.createRadialGradient(cx, cy + r * 0.34, 1, cx, cy + r * 0.34, r * 0.52);
+    glow.addColorStop(0, 'rgba(255, 255, 255, 0.5)'); glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(cx, cy + r * 0.34, r * 0.52, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx - r * 0.3, cy + r * 0.02, r * 0.13, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)'; ctx.fill();
+  } else if (shape === 'orb') {
+    const g = ctx.createRadialGradient(cx - r * 0.38, cy - r * 0.42, r * 0.08, cx, cy, r * 1.02);
+    g.addColorStop(0, light); g.addColorStop(0.5, body); g.addColorStop(1, dark);
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.96, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.44, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)'; ctx.lineWidth = 1.3; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.2, 0, Math.PI * 2); ctx.fillStyle = light; ctx.fill();
+  } else if (shape === 'seal') {
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.98, 0, Math.PI * 2); ctx.fillStyle = dark; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.8, 0, Math.PI * 2); ctx.fillStyle = vgrad(); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.58, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.beginPath();
+    for (let k = 0; k < 5; k += 1) {
+      const a = -Math.PI / 2 + (k * Math.PI * 4) / 5;
+      const px = cx + Math.cos(a) * r * 0.42;
+      const py = cy + Math.sin(a) * r * 0.42;
+      if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+    }
+    ctx.closePath(); ctx.fillStyle = light; ctx.fill();
+  } else if (shape === 'ring') {
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.84, 0, Math.PI * 2);
+    ctx.strokeStyle = body; ctx.lineWidth = r * 0.34; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.97, Math.PI * 0.85, Math.PI * 1.55);
+    ctx.strokeStyle = light; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)'; ctx.lineWidth = 1.4;
+    for (const a of [0.4, Math.PI / 2 + 0.4, Math.PI + 0.4, Math.PI * 1.5 + 0.4]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r * 0.2, cy + Math.sin(a) * r * 0.2);
+      ctx.lineTo(cx + Math.cos(a) * r * 0.68, cy + Math.sin(a) * r * 0.68);
+      ctx.stroke();
+    }
+    const g = ctx.createRadialGradient(cx - r * 0.1, cy - r * 0.12, 0.5, cx, cy, r * 0.3);
+    g.addColorStop(0, light); g.addColorStop(1, body);
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.27, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+  } else { // chunk — a forged, faceted piece of the ground itself
+    const jit = [1, 0.82, 0.96, 0.78, 0.93, 0.8];
+    const pts = jit.map((j, k) => {
+      const a = (k / 6) * Math.PI * 2 - 0.5;
+      return [cx + Math.cos(a) * r * j, cy + Math.sin(a) * r * j];
+    });
+    poly(pts, vgrad());
+    for (let k = 0; k < 6; k += 1) {
+      const p = pts[k];
+      const q = pts[(k + 1) % 6];
+      poly([[cx, cy], p, q], k % 2 ? 'rgba(0, 0, 0, 0.20)' : 'rgba(255, 255, 255, 0.15)');
+    }
+  }
+  if (got) {
+    glint(cx - r * 0.42, cy - r * 0.5, r * 0.3);
+    glint(cx + r * 0.52, cy + r * 0.16, r * 0.17);
+  }
+  ctx.restore();
+}
+
+/** THE MATERIALS BANNER (v4.17, on Cio's word — "tambah banner material
+ * yang bisa didapatkan di planet dia landing dengan full icon tingkat 9
+ * nya", "dapat icon berwarna kalau belum icon abu abu", and then that
+ * it ride BOTH surface frames, the drive's and the grade's): on any
+ * ground the rover is down on, the west instruments gain a third panel —
+ * the materials THIS planet's ground holds, read from the surface's own
+ * finds through materials.js (a find of form i banks kind i mod 8 of
+ * the family), each with its own painted icon. A kind the hold already
+ * carries stands in full colour with its banked mark; a kind not yet
+ * won stands in the same painting gone grey. The seat is the west
+ * column under SCIENCE and DAY — clear of the rover, the finds, the
+ * frontier and the grade panel in the south-east. */
+function drawMaterialBanner(ctx, state) {
+  const surf = state.surface;
+  if (!surf) return;
+  const theme = surfaceThemeFor(surf.siteType, surf.variant || 0);
+  const kinds = [];
+  for (const f of surf.finds) {
+    const m = materialFor(surf.siteType, f.i);
+    if (!kinds.find((k) => k.key === m.key)) kinds.push(m);
+  }
+  if (!kinds.length) return;
+  const hold = state.materials || {};
+  const rows = kinds.map((m) => ({ name: m.name, count: hold[m.key] || 0 }));
+  const got = rows.filter((k) => k.count > 0).length;
+  const w = 412, h = 92, x = 12, y = 178;
+  slimGlass(ctx, x, y, w, h, PALETTE.gold);
+  text(ctx, `${surf.siteName} — MATERIALS`, x + 14, y + 24, SANS(11), PALETTE.gold);
+  text(ctx, `${got} / ${rows.length} BANKED`, x + w - 14, y + 24, SANS(9), got ? PALETTE.cream : PALETTE.road, 'right');
+  const cw = (w - 20) / rows.length;
+  rows.forEach((k, i) => {
+    const cx = x + 10 + cw * (i + 0.5);
+    const cy = y + 54;
+    const has = k.count > 0;
+    ctx.save();
+    if (has) {
+      const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 31);
+      glow.addColorStop(0, 'rgba(245, 198, 29, 0.20)');
+      glow.addColorStop(1, 'rgba(245, 198, 29, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(cx - 31, cy - 31, 62, 62);
+    }
+    ctx.beginPath(); ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(3, 14, 34, 0.55)';
+    ctx.fill();
+    ctx.strokeStyle = has ? 'rgba(245, 198, 29, 0.7)' : 'rgba(100, 134, 172, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+    if (!has) { ctx.save(); ctx.globalAlpha = 0.7; }
+    drawMaterialIcon(ctx, k.name, cx, cy, 16.5, theme, has);
+    if (!has) ctx.restore();
+    if (has) {
+      ctx.beginPath(); ctx.arc(cx + 16, cy - 16, 7.5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(3, 14, 34, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.gold;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      text(ctx, k.count > 1 ? `${k.count}` : '✓', cx + 16, cy - 12.5, SANS(8.5), PALETTE.gold, 'center');
+    }
+    text(ctx, k.name.toUpperCase(), cx, y + 86, SANS(8.5), has ? PALETTE.cream : PALETTE.road, 'center');
+  });
 }
 
 export function drawSurface(ctx, state) {
@@ -744,6 +985,8 @@ export function drawSurface(ctx, state) {
   }
 
   drawSurfaceHud(ctx, state);
+  // The materials banner (v4.17): this ground's kinds, west column.
+  drawMaterialBanner(ctx, state);
   // Surface strip: the numbers of the dive, on a slim bar whose top edge is
   // cut as a chevron banner line — the banner shape, at the strip's scale.
   // Slimmed in v4.6 (64 → 54) to the reference's measure: the strip is
