@@ -7,11 +7,12 @@
 // find icons) are render.js's and are imported, not copied.
 import { VIEW, SURFACE, PALETTE, ECON } from './config.js';
 import { drawSprite, surfaceBackdrop, groundStrip } from './sprites.js';
-import { RARITY } from './discoveries.js';
+import { RARITY, discoveryCount } from './discoveries.js';
 import { groundH, returnCost, atLander, FIND_ICONS, surfaceThemeFor } from './surface.js';
 import { kindsMet, TOTAL_KINDS } from './atlas.js';
 import { materialsBanked, materialKinds, TOTAL_MATERIALS } from './materials.js';
-import { finalScore } from './economy.js';
+import { finalScore, gradeFor } from './economy.js';
+import { zonesCharted, TOTAL_ZONES } from './zones.js';
 import { text, button, reg, drawDiscoveryCard, drawFindIcon, HAS_TOUCH } from './render.js';
 
 const SANS = (px, bold = true) => `${bold ? '700 ' : ''}${px}px Verdana, Geneva, sans-serif`;
@@ -277,6 +278,27 @@ function drawSurfaceHud(ctx, state) {
   }
 }
 
+/** The survey's grade, folded into one glass panel (v4.16, on Cio's
+ * word: frame 4 becomes a gameplay scene with the grade kept as a
+ * compact panel). Every number is read from the live state the win
+ * route earned — the same figures the old ledger page carried —
+ * seated in the scene's south-east dark, in slimGlass with a gold
+ * edge, small enough that the scene stays the frame's subject. */
+function drawGradePanel(ctx, state) {
+  const w = 312, h = 146, x = VIEW.width - w - 12, y = VIEW.height - 54 - h - 10;
+  slimGlass(ctx, x, y, w, h, PALETTE.gold);
+  const grade = gradeFor(state);
+  text(ctx, 'SURVEY GRADE', x + 16, y + 27, SANS(12), PALETTE.gold);
+  text(ctx, grade, x + w - 16, y + 40, SANS(36), grade === 'S' || grade === 'A' ? PALETTE.gold : grade === 'B' || grade === 'C' ? PALETTE.cyan : PALETTE.red, 'right');
+  text(ctx, `FINAL SCORE — ${finalScore(state)}`, x + 16, y + 56, SANS(15), PALETTE.cream);
+  const landed = state.sector.sites.filter((s) => s.landed).length;
+  const taken = state.sector.sites.filter((s) => s.swallowed).length;
+  text(ctx, `DISCOVERIES ${discoveryCount(state)} / ${ECON.targetDiscoveries} · SITES LANDED ${landed}`, x + 16, y + 80, SANS(11), PALETTE.cream);
+  text(ctx, `FINDS ${state.artifacts || 0} · MATERIALS ${materialsBanked(state)} (${materialKinds(state)}/${TOTAL_MATERIALS} KINDS)`, x + 16, y + 100, SANS(11), PALETTE.cream);
+  text(ctx, `SURFACES ${Object.keys(state.surfVisits || {}).length} · DAY ${state.day} / ${ECON.dayLimit} · FUEL ${Math.floor(state.fuel)} / ${state.fuelCap}`, x + 16, y + 120, SANS(11), PALETTE.cream);
+  text(ctx, `STORM TOOK ${taken} · ZONES ${zonesCharted(state)} / ${TOTAL_ZONES}`, x + 16, y + 138, SANS(11), PALETTE.road);
+}
+
 export function drawSurface(ctx, state) {
   const surf = state.surface;
   // This world's own lighting of its family's surface (SURFACE.variants):
@@ -333,6 +355,34 @@ export function drawSurface(ctx, state) {
   halo.addColorStop(1, 'rgba(255, 150, 50, 0)');
   ctx.fillStyle = halo;
   ctx.fillRect(0, 0, 720, 470);
+
+  // THE STORM, gathering (v4.16, the grade frame's scene): on the run
+  // that flew home, the front is in the sector and closing — dark
+  // weather banks up in the WEST sky, over the way home, in seeded
+  // pigment pools in the backdrop's own hand, with the wind already
+  // streaking east off its face. Painted only: no number moves.
+  if (state.gradePanel) {
+    for (let i = 0; i < 7; i += 1) {
+      const cx = 30 + hs(i * 3.7 + 1) * 480;
+      const cy = 92 + hs(i * 5.3 + 2) * 190;
+      const r = 90 + hs(i * 7.9 + 3) * 110;
+      const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+      g.addColorStop(0, 'rgba(22, 10, 52, 0.42)');
+      g.addColorStop(0.7, 'rgba(22, 10, 52, 0.20)');
+      g.addColorStop(1, 'rgba(22, 10, 52, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
+    ctx.save();
+    ctx.strokeStyle = 'rgba(190, 215, 255, 0.18)';
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < 5; i += 1) {
+      const y = 150 + i * 34 + hs(i * 4.1) * 12;
+      const x = 40 + hs(i * 6.3) * 200;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 130 + hs(i * 2.9) * 90, y - 7); ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   // The ember light pools low over the ground line (v4.6, on Cio's word —
   // Luna's light, not a ruled grade): the west's warmth gathers along the
@@ -558,6 +608,39 @@ export function drawSurface(ctx, state) {
     text(ctx, `${f.science} SCI`, sx, fy + 29, SANS(9), PALETTE.gold, 'center');
   }
 
+  // The discovery moment (v4.16, the grade frame's scene): the nearest
+  // untaken LEGENDARY find ahead of the rover wears its light openly —
+  // widening rings in its own gold around the find's ring, and a glass
+  // tag above naming what it is — so the still reads as the second
+  // the survey found it. The find is the ground's own (its rarity is
+  // the seed's, not the frame's invention).
+  if (state.gradePanel) {
+    const hero = surf.finds.find((f) => !f.taken && f.rarity === 'LEGENDARY' && f.x >= surf.rover.x)
+      || surf.finds.find((f) => !f.taken && f.rarity === 'LEGENDARY');
+    if (hero) {
+      const hx = hero.x - camX;
+      const hy = gy(hero.x) - 26;
+      if (hx > -80 && hx < VIEW.width + 80) {
+        const glow = ctx.createRadialGradient(hx, hy, 4, hx, hy, 84);
+        glow.addColorStop(0, 'rgba(245, 198, 29, 0.20)');
+        glow.addColorStop(1, 'rgba(245, 198, 29, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(hx - 84, hy - 84, 168, 168);
+        for (let i = 0; i < 3; i += 1) {
+          ctx.save();
+          ctx.globalAlpha = 0.7 - i * 0.22;
+          ctx.strokeStyle = '#F5C61D';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(hx, hy, 36 + i * 15 + Math.sin(state.time * 2.2 + i * 1.3) * 2.5, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
+        const tw = 168, th = 32, tx = hx - tw / 2, ty = hy - 108;
+        scanChip(ctx, tx, ty, tw, th);
+        text(ctx, '★ LEGENDARY', hx, ty + 21, SANS(12), '#F5C61D', 'center');
+      }
+    }
+  }
+
   // The rover.
   const rx = surf.rover.x - camX;
   const ry = gy(surf.rover.x);
@@ -704,6 +787,9 @@ export function drawSurface(ctx, state) {
     button(ctx, state, 'tleft', 14, VIEW.height - 150, 76, 64, '◀', {});
     button(ctx, state, 'tright', VIEW.width - 90, VIEW.height - 150, 76, 64, '▶', {});
   }
+  // The grade, folded into the scene's corner (v4.16) — drawn last of
+  // the furniture, under only the discovery card and the flash.
+  if (state.gradePanel) drawGradePanel(ctx, state);
   if (state.card) drawDiscoveryCard(ctx, state);
   if (state.flash > 0) {
     ctx.fillStyle = `rgba(245, 198, 29, ${state.flash * 0.25})`;

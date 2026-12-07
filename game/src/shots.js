@@ -588,8 +588,33 @@ export function stageShot(state, name) {
     state.decision = null;
     state.call = null;
     state.flash = 0;
+    // v4.16 (Cio's word, 7 Dec): frame 4 leaves the ledger page for a
+    // living scene — the survey down on THE RELIC, the game's one
+    // LEGENDARY ground, a legendary find lit ahead of the rover and
+    // the storm gathering in the west sky — while the grade the play
+    // above earned rides as one compact glass panel in the scene's
+    // corner (surface-view draws it from this same live state, so
+    // every number on it is the grade frame's own). The scene changes
+    // no tally: the ship is placed by hand where a jump would have
+    // left her (a real jump would turn the day, feed the storm and
+    // seep the lades), the relic is scanned on a free scan (the Choir
+    // paid for nine), and the drive out collects nothing.
+    const relic = state.sector.sites.find((s) => s.type === 'relic');
+    state.ship.x = relic.x - relic.radius - 30;
+    state.ship.y = relic.y;
+    scanSite(state, relic);
+    const surf = makeSurface(state, relic);
+    state.surface = surf;
+    for (let i = 0; i < 400 && surf.rover.x < 1090; i += 1) {
+      stepSurface(state, surf, { right: true }, 1 / 30);
+    }
+    state.card = null;
+    state.decision = null;
+    state.call = null;
+    state.flash = 0;
+    state.gradePanel = true;
+    state.fuel = 75; // the grade frame's own staged tank — the score reads it
     state.over = { kind: 'win', score: finalScore(state) };
-    state.screen = 'end';
     return;
   }
   if (name === 'end' || name === 'endatlas') {
