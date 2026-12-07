@@ -27,10 +27,13 @@ export function snapCamera(state) {
 // every world on a concentric ring around the home star — angle and ring
 // kept from the true geography, radius re-banded so the whole system fits
 // one field. Pure geometry: nothing in the game reads a position back
-// from it, so no rule, number or save can move.
+// from it, so no rule, number or save can move. v4.12 (Cio's word, 7 Dec:
+// the panels ate the planets' room) widens the system — slimmer rails
+// free the field's flanks, the bands stretch and the squash eases, so
+// the worlds stand larger on a broader field.
 export const ORB = {
-  cx: 640, cy: 405, squash: 0.78,
-  bands: [[86, 146], [146, 208], [208, 272], [272, 336]],
+  cx: 640, cy: 405, squash: 0.72,
+  bands: [[100, 170], [170, 242], [242, 316], [316, 390]],
 };
 
 /** A world point's orbital seat at an explicit angle (the nudge pass turns it). */
