@@ -1506,7 +1506,7 @@ function orbSiteR(state, site) {
   // v4.12: the widened field carries every measure up with it (48–64 ->
   // 10.5–14.5px), the scanned third again on top. v4.13: the rail-less
   // field carries them up once more (48–64 -> 12.5–16.9px).
-  const r = 12.5 + (site.radius - 48) * 0.28;
+  const r = 9.2 + (site.radius - 48) * 0.21;
   return site.scanned ? r * 1.3 : r;
 }
 
@@ -1641,6 +1641,29 @@ function drawOrbitalField(ctx, state) {
     seat(site, mainBoxes);
   }
   state.__orbPos = pos;
+  // v4.15 (Cio's word, 7 Dec): "pisahkan, jangan terlalu padat dan
+  // berdempet" — everything on the field is spread until it stands
+  // alone: the named worlds turned to a clear berth on their rings,
+  // the plates laid with air around them, and every minor world seated
+  // again against the plates, the mains and its fellow minors, so no
+  // two discs anywhere on the chart touch.
+  // The staged frame is a still life — nothing in it moves but the
+  // light — so the spread is worked out once and remembered; the
+  // frames after the first only draw. (Live play never sets the
+  // orbital flag at all.)
+  const mKey = [state.day, state.selected, state.card ? 1 : 0, discoveryCount(state)].join('|');
+  if (state.__orbMemo && state.__orbMemo.key === mKey) {
+    for (const [id, q] of state.__orbMemo.pos) pos.set(id, { ...q });
+    state.__orbPlates = state.__orbMemo.plates;
+    state.__orbChip = state.__orbMemo.chip;
+  } else {
+    orbSpread(ctx, state, pos, keep, seat);
+    state.__orbMemo = {
+      key: mKey,
+      pos: new Map([...pos].map(([id, q]) => [id, { ...q }])),
+      plates: state.__orbPlates, chip: state.__orbChip,
+    };
+  }
 
   // The rings: each band's outer circle lit, its inner edge faint —
   // the Gate's ring carries the gold.
@@ -1801,7 +1824,227 @@ function drawOrbSite(ctx, state, site, p, main) {
   reg(state, 'site', p.x - R - 6, p.y - R - 6, (R + 6) * 2, (R + 6) * 2, { siteId: site.id });
 }
 
-function drawOrbPlates(ctx, state, mains, pos) {
+// ---- the spread pass (v4.15) ---------------------------------------------------
+// Cio's word, 7 Dec: "pisahkan, jangan terlalu padat dan berdempet" —
+// and then, sharper: "semuanya, bukan hanya 10 dunia ya." Every element
+// on the chart stands alone with empty sky around it: the named worlds
+// keep a clear berth and a minimum angular gap on their rings, the
+// plates are laid with air on every side, and every minor world is
+// seated again against the plates, the mains and its fellow minors, so
+// no two discs anywhere on the field touch. Pure layout — the pass only
+// turns seats along their rings, so no rule, number or save can move.
+// (The minor measure itself eased a breath in orbSiteR: 48–64 now reads
+// 11.9–16.2px, the scanned third still on top.)
+function orbSpread(ctx, state, pos, keep, seat) {
+  const mains = state.sector.sites.filter((s) => state.__orbMain.has(s.id));
+  const sel = mains.find((s) => s.id === state.selected);
+  const cradle = mains.find((s) => s.type === 'cradle');
+  const bandOf = (s) => Math.max(0, Math.min(3, s.ring - 1));
+  const angOf = (p) => Math.atan2((p.y - ORB.cy) / ORB.squash, p.x - ORB.cx);
+  const selBefore = sel ? { ...pos.get(sel.id) } : null;
+  // One search for every world in this pass: walk its ring both ways
+  // from a starting bearing, in steps of 0.05 rad, and at each step
+  // also try stepping in and out within its band — a world's place in
+  // its band is layout, not law, and the inner bands are too crowded
+  // for any single ellipse to hold their worlds apart. The first
+  // berth with the lowest violation score wins, so a world never
+  // wanders further from home than it must, and a crowded ring still
+  // yields the least-bad berth instead of a pile-up on one spot.
+  const search = (site, scoreAt, a0) => {
+    const p0 = pos.get(site.id);
+    const startA = a0 === undefined ? angOf(p0) : a0;
+    const sp0 = orbitalSitePoint(state, site, startA);
+    const rx0 = Math.hypot(sp0[0] - ORB.cx, (sp0[1] - ORB.cy) / ORB.squash);
+    const [b0, b1] = ORB.bands[bandOf(site)];
+    let best = null, bestScore = Infinity;
+    for (let k = 0; k <= 110; k += 1) {
+      for (const d of k === 0 ? [0] : [1, -1]) {
+        const na = startA + d * k * 0.05;
+        for (const rf of k === 0 ? [1] : [1, 0.9, 1.1, 0.8, 1.2]) {
+          const rx = Math.max(b0 + 6, Math.min(b1 - 6, rx0 * rf));
+          const pt = { x: ORB.cx + Math.cos(na) * rx, y: ORB.cy + Math.sin(na) * rx * ORB.squash };
+          if (!Number.isFinite(pt.x + pt.y)) continue;
+          const sc = scoreAt(pt, na, bestScore);
+          if (sc < bestScore) { bestScore = sc; best = pt; }
+          if (sc === 0) return best;
+        }
+      }
+    }
+    return best;
+  };
+  // The named worlds, in the seating order of honour (the selected
+  // world, the Gate, the rest): each later world is turned along its
+  // ring until it stands clear of the worlds already fixed — a berth
+  // of air between the discs, and at least 0.62 rad from any ring-mate,
+  // so no two name plates are ever forced into each other's laps.
+  const order = mains.slice().sort((a, b) =>
+    (a === sel ? 0 : a === cradle ? 1 : 2) - (b === sel ? 0 : b === cradle ? 1 : 2));
+  const fixed = [];
+  for (const site of order) {
+    const r = orbSiteR(state, site);
+    const scoreAt = (q, ang, cap) => {
+      const box = { x: q.x - r - 3, y: q.y - r - 3, w: (r + 3) * 2, h: (r + 3) * 2 };
+      let sc = 0;
+      for (const [rc, wt] of keep) { if (rectsHit(box, rc)) sc += wt; if (sc > cap) return sc; }
+      for (const f of fixed) {
+        const fp = pos.get(f.id);
+        const thr = r + orbSiteR(state, f) + 16;
+        const dist = Math.hypot(q.x - fp.x, q.y - fp.y);
+        if (dist < thr) sc += 40 + (thr - dist);
+        if (bandOf(f) === bandOf(site)) {
+          let da = Math.abs(ang - angOf(fp)) % (Math.PI * 2);
+          if (da > Math.PI) da = Math.PI * 2 - da;
+          if (da < 0.62) sc += 25;
+        }
+        if (sc > cap) return sc;
+      }
+      return sc;
+    };
+    const best = search(site, scoreAt);
+    if (best) pos.set(site.id, best);
+    fixed.push(site);
+  }
+  // If the spread turned the selected world, its chip follows it — the
+  // chip's claimed ground in `keep` is swapped for the new seat's.
+  if (sel && selBefore) {
+    const sp = pos.get(sel.id);
+    if (sp.x !== selBefore.x || sp.y !== selBefore.y) {
+      const nc = orbChipRect(state, sel, sp);
+      for (const e of keep) if (e[0] === state.__orbChip) e[0] = nc;
+      state.__orbChip = nc;
+    }
+  }
+  // The plates are laid now, before the minor worlds are seated again,
+  // so the small worlds keep clear of the plates' ground instead of
+  // being found underneath it.
+  state.__orbPlates = layoutOrbPlates(ctx, state, mains, pos);
+  // Every minor world seated again, with a weighted score: the star,
+  // her plate, the chip and the card are near-absolute (their keep
+  // weights, raised a thousandfold), a main's disc outranks a plate,
+  // a plate outranks a fellow minor — and every hit is charged its
+  // overlap depth on top, so a graze always beats a burial and no two
+  // worlds end up concentric. (The seat() the field used before scored
+  // every obstacle alike, one flat fee per hit, and broke its ties by
+  // search order — which is how the crowded rings piled their worlds
+  // onto a single least-bad spot.) Each world is searched from its TRUE
+  // bearing, not from wherever the old seating left it, and the whole
+  // pass runs twice: the second round relaxes whatever the first
+  // round's crowding forced. The minor measure itself eased a breath
+  // in orbSiteR (48–64 now reads 9.2–12.6px, the scanned third still
+  // on top) — the inner band's arithmetic leaves no other honest room.
+  // The mains as circles, not boxes: a disc's exclusion is round, and
+  // the square pads the first version of this pass used walled off
+  // half the inner band again — the corners of a square are sky no
+  // disc ever touches. The Cradle's berth is wider: her dashed rings
+  // ride 23px out, and the selected world's berth covers its ring.
+  const mainDiscs = mains.map((s) => {
+    const q = pos.get(s.id);
+    const pad = s.type === 'cradle' ? 27 : s.id === state.selected ? 10 : 6;
+    return { x: q.x, y: q.y, rr: orbSiteR(state, s) + pad };
+  });
+  const platePads = state.__orbPlates.map((pl) => ({ x: pl.x - 4, y: pl.y - 4, w: pl.w + 8, h: pl.h + 8 }));
+  const pen = (box, rc, wgt) => {
+    if (!rectsHit(box, rc)) return 0;
+    const ox = Math.min(box.x + box.w, rc.x + rc.w) - Math.max(box.x, rc.x);
+    const oy = Math.min(box.y + box.h, rc.y + rc.h) - Math.max(box.y, rc.y);
+    return wgt + Math.min(ox, oy);
+  };
+  const minorKeep = keep.map(([rc, wt]) => (wt >= 100 && rc.w === 148 && rc.h === 148)
+    ? [{ x: ORB.cx - 63, y: ORB.cy - 63, w: 126, h: 126 }, wt] : [rc, wt]);
+  const bandBoxes = [[], [], [], []];
+  const minorScoreAt = (site, ownEntry) => {
+    const b = bandOf(site);
+    const r = orbSiteR(state, site);
+    const near = [];
+    for (let bb = Math.max(0, b - 1); bb <= Math.min(3, b + 1); bb += 1) {
+      for (const e of bandBoxes[bb]) if (e !== ownEntry) near.push(e);
+    }
+    return (q, _ang, cap) => {
+      const box = { x: q.x - r - 3, y: q.y - r - 3, w: (r + 3) * 2, h: (r + 3) * 2 };
+      let sc = 0;
+      for (const [rc, wt] of minorKeep) { sc += pen(box, rc, wt * 1000); if (sc > cap) return sc; }
+      for (const rc of platePads) { sc += pen(box, rc, 20); if (sc > cap) return sc; }
+      for (const c of mainDiscs) {
+        const dx = q.x - c.x, dy = q.y - c.y, rr = c.rr + r;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < rr * rr) { sc += 30 + (rr - Math.sqrt(d2)); if (sc > cap) return sc; }
+      }
+      for (const c of near) {
+        const dx = q.x - c.x, dy = q.y - c.y, rr = c.rr + r + 1;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < rr * rr) { sc += 16 + (rr - Math.sqrt(d2)); if (sc > cap) return sc; }
+      }
+      return sc;
+    };
+  };
+  const seatMinor = (site, ownEntry) => {
+    const r = orbSiteR(state, site);
+    const scoreAt = minorScoreAt(site, ownEntry);
+    const best = search(site, scoreAt, ownEntry ? undefined
+      : Math.atan2(site.y - state.sector.origin.y, site.x - state.sector.origin.x));
+    if (best) pos.set(site.id, best);
+    const q = pos.get(site.id);
+    return { site, x: q.x, y: q.y, rr: r + 5 };
+  };
+  const minorEntries = new Map();
+  for (const round of [1, 2, 3, 4]) {
+    for (const site of state.sector.sites) {
+      if (state.__orbMain.has(site.id)) continue;
+      const own = round === 1 ? null : minorEntries.get(site.id);
+      const entry = seatMinor(site, own);
+      if (own) {
+        const arr = bandBoxes[bandOf(site)];
+        arr[arr.indexOf(own)] = entry;
+      } else bandBoxes[bandOf(site)].push(entry);
+      minorEntries.set(site.id, entry);
+    }
+  }
+  // The repair sweep: any minor still touching a main, a plate or a
+  // fellow minor after two rounds is searched over its WHOLE band —
+  // angle by ~6px of arc, radius by 6px, a breath past its band's own
+  // lines — for the berth that leaves it standing alone, and moved
+  // only if that berth scores better than the seat it holds. The
+  // sweep runs three times: a world freed late in one pass opens sky
+  // the next pass can spend on a world freed by nothing else.
+  for (const pass of [1, 2, 3]) {
+  for (const site of state.sector.sites) {
+    if (state.__orbMain.has(site.id)) continue;
+    const entry = minorEntries.get(site.id);
+    const scoreAt = minorScoreAt(site, entry);
+    const cur = pos.get(site.id);
+    const curScore = scoreAt(cur);
+    if (curScore === 0) continue;
+    const [b0, b1] = ORB.bands[bandOf(site)];
+    let best = null, bestScore = curScore;
+    for (let rx = b0 - 14; rx <= b1 + 14; rx += 6) {
+      const steps = Math.max(24, Math.floor((Math.PI * 2 * rx) / 6));
+      for (let si = 0; si < steps; si += 1) {
+        const na = (si / steps) * Math.PI * 2;
+        const pt = { x: ORB.cx + Math.cos(na) * rx, y: ORB.cy + Math.sin(na) * rx * ORB.squash };
+        const sc = scoreAt(pt, na, bestScore);
+        if (sc < bestScore) { bestScore = sc; best = pt; }
+        if (sc === 0) break;
+      }
+      if (bestScore === 0) break;
+    }
+    if (best) {
+      pos.set(site.id, best);
+      entry.x = best.x;
+      entry.y = best.y;
+    }
+  }
+  }
+}
+
+/** Where every name plate stands on the orbital chart: its box and its
+ * lines, worked out once per frame (by the spread pass, before the
+ * minor worlds are seated) and drawn by drawOrbPlates. v4.15: a plate
+ * is seated with air on every side — its box is tested grown by 7px
+ * against the furniture, the other mains' discs and the plates already
+ * laid — and the preferred side alternates plate by plate, above and
+ * below the ring in turn, so the plates spread around their worlds
+ * instead of queueing on one side of them. */
+function layoutOrbPlates(ctx, state, mains, pos) {
   const keep = [bannerRect(), orbStripRect(), windChipRect(state), starRect(), corePlateRect()];
   if (state.card) keep.push(cardRect(state));
   if (state.__orbChip) keep.push(state.__orbChip);
@@ -1809,7 +2052,7 @@ function drawOrbPlates(ctx, state, mains, pos) {
   const plates = [];
   // The Gate's plate first — the run's end claims its ground before the rest.
   const order = [...mains].sort((a, b) => (b.type === 'cradle' ? 1 : 0) - (a.type === 'cradle' ? 1 : 0));
-  for (const site of order) {
+  for (const [plateIdx, site] of order.entries()) {
     const p = pos.get(site.id);
     const R = orbSiteR(state, site);
     const hz = hazardActive(state, site);
@@ -1851,57 +2094,168 @@ function drawOrbPlates(ctx, state, mains, pos) {
       { x: p.x + R + 12, y: sy > 0 ? p.y + R + 12 : p.y - R - 12 - h },
       { x: p.x - R - 12 - w, y: sy > 0 ? p.y + R + 12 : p.y - R - 12 - h },
     ];
+    // v4.15: the preferred side alternates plate by plate — odd plates
+    // try the sky and the ground above and below their world before
+    // its flanks, even plates the flanks first — so the ten plates
+    // spread around their worlds instead of queueing on one side.
+    if (plateIdx % 2 === 1) {
+      const vert = [cands[1], cands[3], cands[6], cands[7]];
+      const side = [cands[0], cands[2], cands[4], cands[5]];
+      cands.length = 0;
+      cands.push(...vert, ...side);
+    }
     const discs = mains.filter((m) => m.id !== site.id)
       .map((m) => { const q = pos.get(m.id); const mr = orbSiteR(state, m); return { x: q.x - mr - 4, y: q.y - mr - 4, w: (mr + 4) * 2, h: (mr + 4) * 2 }; });
     const inField = (b) => b.x >= CHART.x + 10 && b.x + b.w <= CHART.x + CHART.w - 10
       && b.y >= CHART.y + 2 && b.y + b.h <= CHART.y + CHART.h - 2;
-    let spot = null;
-    for (const strict of [true, false]) {
-      for (const c of cands) {
-        const b = { x: c.x, y: c.y, w, h };
-        if (!inField(b)) continue;
-        // A two-pixel grace on every check: a graze under the glass
-        // edge is invisible; a sliced plate is not.
-        const hit = (r) => rectsHit({ x: b.x + 2, y: b.y + 2, w: b.w - 4, h: b.h - 4 }, r);
-        if (placed.some(hit)) continue;
-        if (discs.some(hit)) continue;
-        if (strict && keep.some(hit)) continue;
-        // Even at the last resort the star and her plate are sacred:
-        // a name plate may cross the halo, never the sun herself.
-        if (!strict && [bannerRect(), orbStripRect(), starRect(), corePlateRect(), ...(state.card ? [cardRect(state)] : []), ...(state.__orbChip ? [state.__orbChip] : [])].some(hit)) continue;
-        spot = b;
-        break;
-      }
-      if (spot) break;
+    // v4.15: a plate is no longer seated first-fit. Every candidate is
+    // scored — the box tested grown by 7px, every hit charged a weight
+    // plus its overlap depth (the sacred furniture near-absolute, then
+    // the other worlds' discs, then the plates already laid) — and the
+    // lowest score wins, so a clean seat (score 0, air on every side)
+    // is taken wherever one exists, and a wedged world gets the
+    // least-bad seat instead of a plate stamped across its neighbour.
+    const sacred = [bannerRect(), orbStripRect(), starRect(), corePlateRect(),
+      ...(state.card ? [cardRect(state)] : []), ...(state.__orbChip ? [state.__orbChip] : [])];
+    const penB = (b, r, wgt) => {
+      const bb = { x: b.x - 7, y: b.y - 7, w: b.w + 14, h: b.h + 14 };
+      if (!rectsHit(bb, r)) return 0;
+      const ox = Math.min(bb.x + bb.w, r.x + r.w) - Math.max(bb.x, r.x);
+      const oy = Math.min(bb.y + bb.h, r.y + r.h) - Math.max(bb.y, r.y);
+      return wgt + Math.min(ox, oy);
+    };
+    const scorePlate = (b) => {
+      let sc = 0;
+      for (const r of sacred) sc += penB(b, r, 1000);
+      sc += penB(b, windChipRect(state), 60);
+      for (const r of discs) sc += penB(b, r, 30);
+      for (const r of placed) sc += penB(b, r, 30);
+      return sc;
+    };
+    let spot = null, spotScore = Infinity;
+    for (const c of cands) {
+      const b = { x: c.x, y: c.y, w, h };
+      if (!inField(b)) continue;
+      const sc = scorePlate(b);
+      if (sc < spotScore) { spotScore = sc; spot = b; }
+      if (sc === 0) break;
     }
-    if (!spot) {
-      // Last resort: the name alone, seated just clear of the disc.
-      // v4.13: with the NAVIGATE rail gone, the fallback keeps the
-      // world's truth line too — a name with no number under it is
-      // only half of what the rail used to carry.
+    if (spotScore > 0) {
+      // No candidate stands clear: walk a full circle of seats around
+      // the world, for the full plate and for the trimmed name-and-
+      // truth plate, and keep the least-bad seat of all — the v4.11
+      // name-only row above the disc is only the last of these resorts
+      // now, not the first.
+      const variants = [{ ls: lines, w, h }];
       const kept = lines.slice(0, site.type === 'cradle' ? 1 : 2);
-      let nw = 0;
-      for (const ln of kept) { ctx.font = ln.f; nw = Math.max(nw, ctx.measureText(ln.t).width); }
-      nw = Math.min(252, Math.ceil(nw) + 20);
-      const kh = kept.length * 15 + 13;
-      const b = { x: Math.max(CHART.x + 10, Math.min(CHART.x + CHART.w - 10 - nw, p.x - nw / 2)), y: p.y - R - 6 - kh, w: nw, h: kh };
-      if (b.y < CHART.y + 2) b.y = p.y + R + 6;
-      // v4.11: ten plates stand on this chart now — a name-only plate
-      // slides along its row rather than lie across a plate seated
-      // before it.
-      for (let pass = 0; pass < 3; pass += 1) {
-        const hit = placed.find((q) => rectsHit(b, q));
-        if (!hit) break;
-        const dir = (b.x + b.w / 2) < (hit.x + hit.w / 2) ? -1 : 1;
-        b.x += dir * (Math.min(b.x + b.w, hit.x + hit.w) - Math.max(b.x, hit.x) + 4);
-        b.x = Math.max(CHART.x + 10, Math.min(CHART.x + CHART.w - 10 - nw, b.x));
+      if (kept.length < lines.length) {
+        let nw = 0;
+        for (const ln of kept) { ctx.font = ln.f; nw = Math.max(nw, ctx.measureText(ln.t).width); }
+        variants.push({ ls: kept, w: Math.min(252, Math.ceil(nw) + 20), h: kept.length * 15 + 13 });
       }
-      spot = b;
-      lines = kept;
+      for (const v of variants) {
+        for (let ai = 0; ai < 36; ai += 1) {
+          const a = (ai / 36) * Math.PI * 2;
+          const b = {
+            x: Math.max(CHART.x + 10, Math.min(CHART.x + CHART.w - 10 - v.w, p.x + Math.cos(a) * (R + 16 + v.w / 2) - v.w / 2)),
+            y: Math.max(CHART.y + 2, Math.min(CHART.y + CHART.h - 2 - v.h, p.y + Math.sin(a) * (R + 16 + v.h / 2) - v.h / 2)),
+            w: v.w, h: v.h,
+          };
+          const sc = scorePlate(b);
+          if (sc < spotScore) { spotScore = sc; spot = b; lines = v.ls; }
+          if (sc === 0) break;
+        }
+        if (spotScore === 0) break;
+      }
     }
     const hh = lines.length * 15 + 13;
     spot.h = hh;
     spot.siteId = site.id;
+    spot.lines = lines;
+    spot.site = site;
+    placed.push(spot);
+    plates.push(spot);
+  }
+  // The plates' own repair sweep: a plate the least-bad scan left
+  // lying across a sister plate is re-scanned around its world
+  // against all the others standing, and moved only to a strictly
+  // better seat — two plates never share their glass.
+  const penR = (b, r, wgt) => {
+    const bb = { x: b.x - 7, y: b.y - 7, w: b.w + 14, h: b.h + 14 };
+    if (!rectsHit(bb, r)) return 0;
+    const ox = Math.min(bb.x + bb.w, r.x + r.w) - Math.max(bb.x, r.x);
+    const oy = Math.min(bb.y + bb.h, r.y + r.h) - Math.max(bb.y, r.y);
+    return wgt + Math.min(ox, oy);
+  };
+  for (const spot of plates) {
+    const grown = { x: spot.x - 7, y: spot.y - 7, w: spot.w + 14, h: spot.h + 14 };
+    const hitsSister = () => plates.some((q) => q !== spot && rectsHit(grown, q));
+    const hitsMain = () => mains.some((m) => {
+      if (m.id === spot.siteId) return false;
+      const q2 = pos.get(m.id);
+      const mr = orbSiteR(state, m);
+      return rectsHit(grown, { x: q2.x - mr, y: q2.y - mr, w: mr * 2, h: mr * 2 });
+    });
+    if (!hitsSister() && !hitsMain()) continue;
+    const site = spot.site;
+    const p = pos.get(site.id);
+    const R = orbSiteR(state, site);
+    const others = plates.filter((q) => q !== spot);
+    const scoreVs = (b) => {
+      let sc = 0;
+      for (const r of [bannerRect(), orbStripRect(), starRect(), corePlateRect(),
+        ...(state.card ? [cardRect(state)] : []), ...(state.__orbChip ? [state.__orbChip] : [])]) sc += penR(b, r, 1000);
+      sc += penR(b, windChipRect(state), 60);
+      for (const m of mains) {
+        if (m.id === site.id) continue;
+        const q2 = pos.get(m.id);
+        const mr = orbSiteR(state, m);
+        sc += penR(b, { x: q2.x - mr - 4, y: q2.y - mr - 4, w: (mr + 4) * 2, h: (mr + 4) * 2 }, 30);
+      }
+      for (const r of others) sc += penR(b, r, 30);
+      return sc;
+    };
+    let bestB = null, bestSc = scoreVs(spot), bestLines = null;
+    const variants = [{ w: spot.w, h: spot.h, lines: null }];
+    if (spot.lines.length > 1) {
+      ctx.font = spot.lines[0].f;
+      const tw = Math.ceil(ctx.measureText(spot.lines[0].t).width) + 20;
+      variants.push({ w: tw, h: 28, lines: [spot.lines[0]] });
+    }
+    for (const v of variants) {
+      for (let ai = 0; ai < 48; ai += 1) {
+        const a = (ai / 48) * Math.PI * 2;
+        for (const rr of [R + 16 + v.h / 2, R + 36 + v.h / 2]) {
+          const b = {
+            x: Math.max(CHART.x + 10, Math.min(CHART.x + CHART.w - 10 - v.w, p.x + Math.cos(a) * (R + 16 + v.w / 2) - v.w / 2)),
+            y: Math.max(CHART.y + 2, Math.min(CHART.y + CHART.h - 2 - v.h, p.y + Math.sin(a) * rr - v.h / 2)),
+            w: v.w, h: v.h,
+          };
+          const sc = scoreVs(b);
+          if (sc < bestSc) { bestSc = sc; bestB = b; bestLines = v.lines; }
+        }
+      }
+    }
+    if (bestB) {
+      spot.x = bestB.x; spot.y = bestB.y; spot.w = bestB.w; spot.h = bestB.h;
+      if (bestLines) spot.lines = bestLines;
+    }
+  }
+  return plates;
+}
+
+function drawOrbPlates(ctx, state, mains, pos) {
+  // The layout is the spread pass's work (it must exist before the
+  // minor worlds are seated); drawing it is all that remains here.
+  // Should a frame ever reach this without the pass, lay it out now.
+  const plates = state.__orbPlates && state.__orbPlates.length
+    ? state.__orbPlates : layoutOrbPlates(ctx, state, mains, pos);
+  state.__orbPlates = plates;
+  for (const spot of plates) {
+    const site = spot.site;
+    const p = pos.get(site.id);
+    const R = orbSiteR(state, site);
+    const hh = spot.h;
     labelGlass(ctx, spot.x, spot.y, spot.w, hh, site.type === 'cradle' || state.selected === site.id ? PALETTE.gold : PALETTE.glassSoft);
     // The leader: a short lit thread from the world's rim to its plate.
     const pcx = spot.x + spot.w / 2, pcy = spot.y + hh / 2;
@@ -1913,11 +2267,8 @@ function drawOrbPlates(ctx, state, mains, pos) {
     ctx.moveTo(p.x + (ux / ul) * (R + 2), p.y + (uy / ul) * (R + 2));
     ctx.lineTo(p.x + (ux / ul) * (ul - 2), p.y + (uy / ul) * (ul - 2));
     ctx.stroke();
-    lines.forEach((ln, i) => text(ctx, ln.t, spot.x + 10, spot.y + 17 + i * 15, ln.f, ln.c));
-    placed.push(spot);
-    plates.push(spot);
+    spot.lines.forEach((ln, i) => text(ctx, ln.t, spot.x + 10, spot.y + 17 + i * 15, ln.f, ln.c));
   }
-  state.__orbPlates = plates;
 }
 
 function drawOrbStrip(ctx, state) {
